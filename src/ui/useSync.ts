@@ -73,6 +73,9 @@ export function useSync(day: DayApi): SyncUi {
       } else if (r.kind === 'conflict') {
         setConflict(r.remote);
         setMessage(null);
+      } else if (r.kind === 'stale-local') {
+        pushed.current = key; // this tab's copy is out of date; the tab that saved the newer one syncs it
+        setMessage('This tab is not showing the latest version of this day, so it did not sync it. Reload the page to see the latest version.');
       } else if (r.kind === 'offline') {
         setMessage('Sync is unreachable. Your edits are saved on this device and are not waiting on it.');
       } else {

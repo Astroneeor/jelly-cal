@@ -305,6 +305,7 @@ describe('adopting a document and making days', () => {
 // ---- QA 04 fixes: history is never rewritten by undo/redo, and undo survives a reload exactly ----
 
 const pastOf = (d: ScheduleDoc) => d.allocations.filter((a) => a.state !== 'planned');
+const blockKeyOf = (a: { taskId: string; startMin: number; endMin: number }) => `${a.taskId}|${a.startMin}|${a.endMin}`;
 const flex = (id: string, len: number): FlexTask => ({ id, title: id, targetMin: len, minMin: len, maxMin: len, priority: 1, weight: 1, splittable: false, placement: { kind: 'auto' } });
 const bareDoc = (tasks: FlexTask[]): ScheduleDoc => ({ ...fixtureDoc, breakFloorMin: 0, anchors: [], tasks, allocations: [] });
 const applyEdit = (s: PlannerState, edit: (d: ScheduleDoc) => ScheduleDoc, label = 'edit') => {
@@ -385,12 +386,40 @@ describe('undo/redo keep every block of real history (R1, R2, R3)', () => {
   it('"take theirs" (adopt) undone later keeps the blocks of my own plan that started since', () => {
     let s = start(80);
     const other: ScheduleDoc = { ...fixtureDoc, tasks: fixtureDoc.tasks.slice(0, 1), allocations: [] };
+    const mineAtAdopt = pastOf(s.committed);
     s = reduce(s, { type: 'adopt', doc: other, text: 'Took theirs' });
-    s = reduce(s, { type: 'tick', nowMin: 200 });
+    const atAdopt = new Set(pastOf(s.committed).map(blockKeyOf));
+    s = reduce(s, { type: 'tick', nowMin: 400 });
+    const since = pastOf(s.committed).filter((a) => !atAdopt.has(blockKeyOf(a)));
+    expect(since.length).toBeGreaterThan(0); // blocks of their plan really started between 80 and 400
     s = reduce(s, { type: 'undo' });
     expect(s.committed.tasks).toEqual(fixtureDoc.tasks);
+    // Every block that happened since the adopt is still recorded, exactly as it was.
+    for (const b of since) expect(pastOf(s.committed).map(blockKeyOf)).toContain(blockKeyOf(b));
+    // History is only what happened: my history from before the adopt plus what ran since. My old
+    // plan for 80..400 never ran (theirs did), so none of it is frozen.
+    const real = new Set([...mineAtAdopt, ...since].map(blockKeyOf));
+    for (const a of pastOf(s.committed)) expect(real.has(blockKeyOf(a))).toBe(true);
+    expect(s.committed.allocations.filter((a) => a.state === 'planned' && a.startMin < 400)).toEqual([]);
+    // Tasks of the blocks that ran are there (as records if my plan did not have them).
+    for (const b of since) expect(s.committed.tasks.some((t) => t.id === b.taskId)).toBe(true);
     expect(historyProblems(s.committed)).toEqual([]);
-    expect(safe(s.committed, 200)).toEqual([]);
+    expect(safe(s.committed, 400)).toEqual([]);
+    // Redo puts their day back, still with everything that ran since, and invents nothing either.
+    s = reduce(s, { type: 'redo' });
+    for (const b of since) expect(pastOf(s.committed).map(blockKeyOf)).toContain(blockKeyOf(b));
+    for (const a of pastOf(s.committed)) expect(real.has(blockKeyOf(a)) || atAdopt.has(blockKeyOf(a))).toBe(true);
+    expect(historyProblems(s.committed)).toEqual([]);
+  });
+
+  it('undo of an import after the clock moved on does not freeze the old plan for minutes it did not run', () => {
+    let s = start(80);
+    const mine = pastOf(s.committed).map(blockKeyOf);
+    s = reduce(s, { type: 'adopt', doc: { ...fixtureDoc, tasks: [], allocations: [] }, text: 'Imported' }); // nothing of theirs can start
+    s = reduce(s, { type: 'tick', nowMin: 500 });
+    s = reduce(s, { type: 'undo' });
+    expect(pastOf(s.committed).map(blockKeyOf)).toEqual(mine);
+    expect(s.committed.allocations.filter((a) => a.state === 'planned' && a.startMin < 500)).toEqual([]);
   });
 
   it('random sequences of edits, ticks, undo, redo and imports never create overlapping, duplicate or orphaned history; the clock only ever adds history', () => {

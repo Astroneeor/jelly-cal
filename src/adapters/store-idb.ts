@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { ScheduleDoc } from '../domain/types';
+import { sameDocContent } from './doc-equal';
 import { validateDoc } from './json-io';
 import type { Result, RevisionKind, ScheduleStore, StoreError, StoredRevision } from './ports';
 import { createMemoryStore, REVISION_LOG_LIMIT } from './store-memory';
@@ -14,6 +15,8 @@ type Db = IDBPDatabase<JellyDB>;
 /** Meta keys are built with JSON so no id or account can collide with another's key. */
 const kindKey = (id: string, revision: number) => `revkind:${JSON.stringify([id, revision])}`;
 const syncBaseKey = (account: string, id: string) => `syncBase:${JSON.stringify([account, id])}`;
+/** A revision-log entry moved aside by `replaceUnreadable`: kept, never deleted, but no longer part of the day's log. */
+const asideLogKey = (id: string, revision: number, replacedAt: number) => `unreadable-log:${JSON.stringify([id, replacedAt, revision])}`;
 const KINDS: readonly RevisionKind[] = ['edit', 'replace', 'undo', 'redo', 'tick', 'open'];
 const asKind = (v: unknown): RevisionKind | null => (KINDS.includes(v as RevisionKind) ? (v as RevisionKind) : null);
 
@@ -96,6 +99,12 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
             if (typeof pr !== 'number' || !Number.isInteger(pr)) return await refuse({ kind: 'corrupt', detail: 'The stored record has no readable revision.' });
             stored = pr;
           }
+          // Another tab already wrote exactly this revision with the same content (the same clock tick
+          // in two tabs): nothing would change, so it is saved, not refused.
+          if (stored === doc.revision && options.expected < stored && sameDocContent(prev, doc)) {
+            await tx.done;
+            return { ok: true, value: undefined };
+          }
           if (stored !== options.expected) return await refuse({ kind: 'stale', stored });
           if (!(doc.revision > stored)) return await refuse({ kind: 'corrupt', detail: `Revision ${doc.revision} is not newer than the stored one.` });
           const copy = structuredClone(doc);
@@ -145,7 +154,10 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
         let cursor = await tx.objectStore('revisions').openCursor(range, 'prev');
         while (cursor && out.length < Math.max(0, limit)) {
           const r = checked(cursor.value);
-          if (!r.ok) return r;
+          // Undo history is the readable, unbroken run of revisions back from the newest. An entry this
+          // build cannot read (from a newer build, or damaged) ends it: older steps are not undoable,
+          // but the newer ones still are, instead of all undo history being lost.
+          if (!r.ok) break;
           out.push({ doc: r.value, kind: null });
           cursor = await cursor.continue();
         }
@@ -158,12 +170,29 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
         const tx = db.transaction(['schedules', 'revisions', 'meta'], 'readwrite');
         const prev = (await tx.objectStore('schedules').get(doc.id)) as { revision?: unknown } | undefined;
         const pr = prev !== undefined && typeof prev.revision === 'number' && Number.isInteger(prev.revision) && prev.revision > 0 ? prev.revision : 0;
+        // Compare-and-swap: only a record that is still unreadable is replaced. If another tab has
+        // replaced it (and maybe edited it) since this tab found it unreadable, it is refused.
+        if (prev !== undefined && checked(prev).ok) {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          return { ok: false, error: { kind: 'stale', stored: pr } };
+        }
         const revision = pr + 1;
-        if (prev !== undefined) await tx.objectStore('meta').put(prev, `unreadable:${doc.id}:${pr}`);
+        const meta = tx.objectStore('meta');
+        const revs = tx.objectStore('revisions');
+        if (prev !== undefined) await meta.put(prev, `unreadable:${doc.id}:${pr}`);
+        // The old revision log goes aside with it: it ends at a record this build cannot read, and
+        // the replacement starts a new history (kind `open`), so none of it is undoable. Kept, not deleted.
+        const range = IDBKeyRange.bound([doc.id, 0], [doc.id, Number.MAX_SAFE_INTEGER]);
+        for (const k of await revs.getAllKeys(range)) {
+          await meta.put({ doc: await revs.get(k), kind: await meta.get(kindKey(k[0], k[1])) }, asideLogKey(k[0], k[1], revision));
+          await revs.delete(k);
+          await meta.delete(kindKey(k[0], k[1]));
+        }
         const copy = structuredClone({ ...doc, revision });
         await tx.objectStore('schedules').put(copy, doc.id);
-        await tx.objectStore('revisions').put(copy, [doc.id, revision]);
-        await tx.objectStore('meta').put('open', kindKey(doc.id, revision));
+        await revs.put(copy, [doc.id, revision]);
+        await meta.put('open', kindKey(doc.id, revision));
         await tx.done;
         return { ok: true, value: revision };
       }),
@@ -171,12 +200,19 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
     // is unknown, so the next push goes with base 0 and the server answers conflict if a copy exists.
     getSyncBase: (account, id) =>
       guard(async () => {
-        const v = await db.get('meta', syncBaseKey(account, id));
-        return { ok: true, value: typeof v === 'number' ? v : null };
+        const v = (await db.get('meta', syncBaseKey(account, id))) as unknown;
+        const server = typeof v === 'number' ? v : typeof v === 'object' && v !== null && typeof (v as { server?: unknown }).server === 'number' ? (v as { server: number }).server : null;
+        return { ok: true, value: server };
       }),
-    setSyncBase: (account, id, rev) =>
+    getSyncedLocal: (account, id) =>
       guard(async () => {
-        await db.put('meta', rev, syncBaseKey(account, id));
+        const v = (await db.get('meta', syncBaseKey(account, id))) as { server?: unknown; local?: unknown } | number | undefined;
+        if (typeof v !== 'object' || v === null || typeof v.server !== 'number' || typeof v.local !== 'number') return { ok: true, value: null };
+        return { ok: true, value: { server: v.server, local: v.local } };
+      }),
+    setSyncBase: (account, id, rev, local) =>
+      guard(async () => {
+        await db.put('meta', local === undefined ? rev : { server: rev, local }, syncBaseKey(account, id));
         return { ok: true, value: undefined };
       }),
   };

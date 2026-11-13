@@ -118,7 +118,13 @@ export function App() {
       const summary = `Imported ${when}: ${incoming.anchors.length} fixed points, ${incoming.tasks.length} tasks.`;
       if (incoming.horizon.date === openDate && openPhase.kind === 'unreadable') {
         // The user was told to import a copy to replace a day that cannot be read: do exactly that.
-        if (!(await day.replaceUnreadable(incoming))) { setReport({ tone: 'refused', lines: ['The file is fine, but it could not be written to this browser’s storage. Nothing was changed.'] }); return; }
+        const w = await day.replaceUnreadable(incoming);
+        if (!w.ok) {
+          setReport({ tone: 'refused', lines: [w.error.kind === 'stale'
+            ? `${when} was already replaced from another tab and can be read again, so this file did not overwrite it. Nothing was changed; it is shown now. Import the file again if you still want to replace it.`
+            : 'The file is fine, but it could not be written to this browser’s storage. Nothing was changed.'] });
+          return;
+        }
         setReport({ tone: 'done', lines: [summary, 'The unreadable copy was kept aside in this browser, not deleted.'] });
         return;
       }

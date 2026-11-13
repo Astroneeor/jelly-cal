@@ -3,7 +3,7 @@
  * clock in, and writes every committed revision out before anything else happens (ADR-0005).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ScheduleStore, StoreError } from '../adapters/ports';
+import type { RevisionKind, ScheduleStore, StoreError } from '../adapters/ports';
 import { openStore } from '../adapters/store-idb';
 import { REVISION_LOG_LIMIT } from '../adapters/store-memory';
 import type { ScheduleDoc } from '../domain/types';
@@ -25,6 +25,15 @@ const dateFromHash = (): string | null => /^#(\d{4}-\d{2}-\d{2})$/.exec(window.l
 
 /** Shown when a save is refused because another tab or window saved this day first. */
 export const STALE_TEXT = 'This day was changed in another tab or window, so this tab stopped saving it rather than overwrite that change. Reload the page to see the latest version.';
+
+/**
+ * A refused (stale) save that is only the clock freezing a block, with nothing the user did queued
+ * after it and no preview open, loses nothing by reloading the day from storage: the other tab's
+ * copy is taken and the clock settles it again. Anything else stops saving and says so (STALE_TEXT).
+ */
+export function reloadsOnStale(entry: { kind: RevisionKind; revision: number }, queuedRevision: number | null, drafting: boolean): boolean {
+  return entry.kind === 'tick' && queuedRevision === entry.revision && !drafting;
+}
 
 export function useDay() {
   const [store, setStore] = useState<ScheduleStore | null>(null);
@@ -144,6 +153,10 @@ export function useDay() {
           stored.current.set(doc.id, doc.revision);
           setSaveError((e) => (e?.id === doc.id ? null : e));
           setSavedAt((p) => (p && p.id === doc.id && p.revision >= doc.revision ? p : { id: doc.id, revision: doc.revision }));
+        } else if (r.error.kind === 'stale' && dayId(live.current.date) === doc.id && queued.current?.id === doc.id
+          && reloadsOnStale({ kind: entry.kind, revision: doc.revision }, queued.current.revision, live.current.drafting)) {
+          // Another tab saved this day first and this tab only had a clock tick to write: take theirs.
+          setReloads((n) => n + 1);
         } else {
           setSaveError({ id: doc.id, text: r.error.kind === 'stale' ? STALE_TEXT : r.error.kind === 'unavailable' ? r.error.detail : 'This change could not be written to storage.' });
         }
@@ -165,15 +178,19 @@ export function useDay() {
    * "could not be read" screen). The unreadable record is kept aside by the store, not deleted.
    * The day is shown only if it is still the one open when the write finishes.
    */
-  const replaceUnreadable = useCallback(async (doc: ScheduleDoc): Promise<boolean> => {
-    if (!store) return false;
+  const replaceUnreadable = useCallback(async (doc: ScheduleDoc): Promise<{ ok: true } | { ok: false; error: StoreError }> => {
+    if (!store) return { ok: false, error: { kind: 'unavailable', detail: 'Storage is still opening.' } };
     const w = await store.replaceUnreadable(doc);
-    if (!w.ok) return false;
-    if (dayId(live.current.date) !== doc.id) return true;
+    if (!w.ok) {
+      // Refused because another tab has already replaced it: show what is stored now.
+      if (w.error.kind === 'stale' && dayId(live.current.date) === doc.id) setReloads((n) => n + 1);
+      return { ok: false, error: w.error };
+    }
+    if (dayId(live.current.date) !== doc.id) return { ok: true };
     generation.current++;
     const written = { ...doc, revision: w.value };
     show(restoreState(written, nowMinFor(written.horizon, Date.now()), []), written.revision);
-    return true;
+    return { ok: true };
   }, [store, show]);
 
   const currentId = state?.committed.id ?? null;
