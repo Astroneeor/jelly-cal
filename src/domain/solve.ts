@@ -8,7 +8,9 @@
  *      What is left of each gap is a list of open SEGMENTS.
  *   2. Placement pass. Tasks reserve time one at a time in a total order; later tasks see what is left.
  *   3. Spare pass (proportional mode only). Unreserved time in a segment is shared by weight
- *      among the tasks placed there, capped at each task's maximum.
+ *      among the tasks placed there, capped at each task's maximum. A segment nobody was placed in
+ *      is then shared by weight among splittable tasks that may use it and are still under their
+ *      maximum (a new piece each, no smaller than its chunk).
  *   4. Layout. Blocks are packed toward the start of their segment in the same order, with the
  *      break floor between blocks of different tasks. The rest is returned as free time.
  */
@@ -18,7 +20,11 @@ import type {
   SolveInput, SolveResult, Unscheduled, UnscheduledReason,
 } from './types';
 
-/** A short placement is only worth making if it is at least this long. */
+/**
+ * No-sliver rule. A block the user's minimum does not ask for (a remnant once history already covers
+ * the minimum, or a short block for a minimum that can never fit) is only worth making if it is at
+ * least this long. It never overrides the user's own minimum: a 10-minute minimum fits a 12-minute gap.
+ */
 export const DEFICIT_FLOOR_MIN = 15;
 /** Smallest piece of a splittable task that does not say otherwise. */
 export const DEFAULT_CHUNK_MIN = 15;
@@ -58,6 +64,36 @@ export function placementOrder(tasks: readonly FlexTask[]): { ordered: FlexTask[
     done.add(t!.id);
   }
   return { ordered, blocked: waiting };
+}
+
+/**
+ * Water-fill `spare` minutes by weight: anyone whose share would reach their cap takes the cap and
+ * leaves, the rest re-share. Whole minutes by largest remainder; ties go to the lower id.
+ */
+function shareByWeight(spare: Minutes, members: readonly { id: string; w: number; cap: Minutes }[]): Map<string, Minutes> {
+  const out = new Map<string, Minutes>();
+  let left = spare;
+  let pool = members.filter((x) => x.w > 0 && x.cap > 0);
+  for (;;) {
+    const w = pool.reduce((n, x) => n + x.w, 0);
+    const capped = pool.filter((x) => left * x.w >= x.cap * w);
+    if (capped.length === 0) break;
+    for (const x of capped) { out.set(x.id, x.cap); left -= x.cap; }
+    pool = pool.filter((x) => !capped.includes(x));
+    if (pool.length === 0) break;
+  }
+  if (pool.length > 0 && left > 0) {
+    const w = pool.reduce((n, x) => n + x.w, 0);
+    const shares = pool.map((x) => ({ x, whole: Math.floor((left * x.w) / w), rem: (left * x.w) % w }));
+    let extra = left - shares.reduce((n, sh) => n + sh.whole, 0);
+    for (const sh of [...shares].sort((a, b) => b.rem - a.rem || cmpId(a.x.id, b.x.id))) {
+      if (extra <= 0) break;
+      sh.whole += 1;
+      extra -= 1;
+    }
+    for (const sh of shares) out.set(sh.x.id, sh.whole);
+  }
+  return out;
 }
 
 export function findCollisions(input: Pick<SolveInput, 'anchors'>): AnchorCollision[] {
@@ -133,6 +169,8 @@ export function solve(input: SolveInput): SolveResult {
   };
 
   const { ordered, blocked } = placementOrder(input.tasks);
+  /** Where a splittable task may take pieces and how small they may be, kept for the spare pass. */
+  const rule = new Map<string, { allows: (s: Segment) => boolean; chunk: Minutes }>();
   const taskById = new Map(input.tasks.map((t) => [t.id, t]));
   const titleOf = (id: string) => taskById.get(id)?.title ?? id;
 
@@ -143,6 +181,14 @@ export function solve(input: SolveInput): SolveResult {
     if (need <= 0) {
       if (had > 0) cause.set(t.id, 'fixed');
       else giveUp(t, 'lower-priority-overflow', 'no-room', 'Has no length to place.');
+      continue;
+    }
+    // A contiguous task whose block was frozen by the now boundary is that one block. Booking the
+    // rest elsewhere would split a task that may not be split; a frozen block is history and is not
+    // stretched either. What it lacks of its minimum is reported as a deficit below.
+    if (!t.splittable && (fixedOf.get(t.id) ?? []).some((f) => f.state === 'frozen')) {
+      cause.set(t.id, 'fixed');
+      say(t.id, `It may not be split, and its block is already under way, so the remaining ${durationText(need)} of its target is not booked as a second block.`);
       continue;
     }
 
@@ -170,7 +216,10 @@ export function solve(input: SolveInput): SolveResult {
     }
     const where = assigned ? liveGaps.map(gapName).join(' or ') : 'the day';
     const cands = segments.filter((s) => liveGaps.includes(s.gap) && s.idx >= firstSeg && s.start >= earliest);
-    const floor = Math.min(need, Math.max(t.minMin - had, Math.min(DEFICIT_FLOOR_MIN, need)));
+    // The user's minimum is the floor. Only when history already covers it does the no-sliver rule apply.
+    const minMet = t.minMin - had <= 0;
+    const floor = minMet ? Math.min(need, DEFICIT_FLOOR_MIN) : Math.min(need, t.minMin - had);
+    const floorText = minMet ? `${durationText(floor)} (its ${durationText(t.minMin)} minimum is already met, and a shorter extra block is not worth placing)` : durationText(floor);
     const failReason: UnscheduledReason = assigned ? 'no-gap-assigned-fits' : t.splittable ? 'lower-priority-overflow' : 'no-contiguous-room';
     const longest = cands.reduce((n, s) => Math.max(n, room(s)), 0);
 
@@ -206,13 +255,15 @@ export function solve(input: SolveInput): SolveResult {
         continue;
       }
       giveUp(t, failReason, 'no-room', everFits
-        ? `Needs ${durationText(floor)} unbroken in ${where}. Higher-priority work leaves ${durationText(longest)} there, so it waits here instead of shrinking something else.`
-        : `Needs ${durationText(floor)} unbroken in ${where}, and the longest open stretch is ${durationText(longest)}.`);
+        ? `Needs ${floorText} unbroken in ${where}. Higher-priority work leaves ${durationText(longest)} there, so it waits here instead of shrinking something else.`
+        : `Needs ${floorText} unbroken in ${where}, and the longest open stretch is ${durationText(longest)}${assigned && longest > 0 && longest < DEFICIT_FLOOR_MIN ? `, under ${durationText(DEFICIT_FLOOR_MIN)}, which is too short to place it short` : ''}.`);
       continue;
     }
 
     // Splittable: walk the candidate segments in time order, in pieces no smaller than the chunk.
     const chunk = t.minChunkMin ?? Math.min(DEFAULT_CHUNK_MIN, need);
+    // An extra piece is never smaller than a normal chunk of the whole task, even when only a remnant was needed here.
+    rule.set(t.id, { allows: (s) => liveGaps.includes(s.gap) && s.idx >= firstSeg && s.start >= earliest, chunk: t.minChunkMin ?? Math.min(DEFAULT_CHUNK_MIN, t.targetMin) });
     let left = need;
     for (const s of cands) {
       if (left <= 0) break;
@@ -267,36 +318,56 @@ export function solve(input: SolveInput): SolveResult {
 
   // Spare pass: share what nobody reserved, by weight, up to each task's maximum.
   if (input.mode === 'proportional') {
+    const capOf = (id: string) => Math.max(0, taskById.get(id)!.maxMin - fixedTotal(id) - plannedTotal(id));
     for (const s of segments) {
       if (s.pieces.length === 0) continue;
-      let spare = s.end - s.start - s.pieces.reduce((n, p) => n + p.len, 0) - (s.pieces.length - 1) * breakFloor;
+      const spare = s.end - s.start - s.pieces.reduce((n, p) => n + p.len, 0) - (s.pieces.length - 1) * breakFloor;
       if (spare <= 0) continue;
-      const offered = spare;
-      const capOf = (p: Piece) => Math.max(0, taskById.get(p.taskId)!.maxMin - fixedTotal(p.taskId) - plannedTotal(p.taskId));
-      let pool = s.pieces.filter((p) => taskById.get(p.taskId)!.weight > 0 && capOf(p) > 0).map((p) => ({ p, w: taskById.get(p.taskId)!.weight, cap: capOf(p) }));
+      const pool = s.pieces.filter((p) => taskById.get(p.taskId)!.weight > 0 && capOf(p.taskId) > 0)
+        .map((p) => ({ id: p.taskId, w: taskById.get(p.taskId)!.weight, cap: capOf(p.taskId) }));
       const weightSum = pool.reduce((n, x) => n + x.w, 0);
-      // Water-fill: anyone whose share would reach their cap takes the cap and leaves; the rest re-share.
-      for (;;) {
-        const w = pool.reduce((n, x) => n + x.w, 0);
-        const capped = pool.filter((x) => spare * x.w >= x.cap * w);
-        if (capped.length === 0) break;
-        for (const x of capped) { x.p.len += x.cap; x.p.gain += x.cap; spare -= x.cap; }
-        pool = pool.filter((x) => !capped.includes(x));
-        if (pool.length === 0) break;
+      const got = shareByWeight(spare, pool);
+      for (const p of s.pieces) {
+        const g = got.get(p.taskId) ?? 0;
+        p.len += g;
+        p.gain += g;
+        p.spare = spare;
+        p.weightSum = weightSum;
       }
-      if (pool.length > 0 && spare > 0) {
-        // Largest remainder; ties go to the lower id.
-        const w = pool.reduce((n, x) => n + x.w, 0);
-        const shares = pool.map((x) => ({ x, whole: Math.floor((spare * x.w) / w), rem: (spare * x.w) % w }));
-        let extra = spare - shares.reduce((n, sh) => n + sh.whole, 0);
-        for (const sh of [...shares].sort((a, b) => b.rem - a.rem || cmpId(a.x.p.taskId, b.x.p.taskId))) {
-          if (extra <= 0) break;
-          sh.whole += 1;
-          extra -= 1;
+    }
+
+    // Open stretches nobody was placed in. A splittable task may take another piece, so a weighted one
+    // still under its maximum shares such a stretch by weight, within the same rules as its first pieces:
+    // gaps it may use, its order constraints, its chunk size, break floors between pieces. Tasks placed
+    // in a stretch already had their share there, so the hand-worked fixture days do not change.
+    for (const s of segments) {
+      if (s.pieces.length > 0) continue;
+      let pool = ordered.filter((t) => {
+        const r = rule.get(t.id);
+        if (!r || !t.splittable || t.weight <= 0 || !placedIn.has(t.id) || !r.allows(s) || capOf(t.id) < r.chunk) return false;
+        // A remnant piece shorter than a chunk is only acceptable as the task's single piece.
+        if (placedIn.get(t.id)!.some((p) => p.piece.len < r.chunk)) return false;
+        // Anything that must come after it is already placed earlier: a later piece would break the order.
+        return !input.tasks.some((d) => (d.after ?? []).includes(t.id) && (placedIn.get(d.id) ?? []).some((p) => p.seg.idx <= s.idx));
+      });
+      while (pool.length > 0) {
+        const spare = s.end - s.start - (pool.length - 1) * breakFloor;
+        if (spare <= 0) { pool = pool.slice(0, -1); continue; }
+        const got = shareByWeight(spare, pool.map((t) => ({ id: t.id, w: t.weight, cap: capOf(t.id) })));
+        // A share smaller than the task's chunk cannot be placed; the last such task in placement order leaves.
+        const tooSmall = pool.filter((t) => (got.get(t.id) ?? 0) < rule.get(t.id)!.chunk);
+        if (tooSmall.length > 0) { pool = pool.filter((t) => t !== tooSmall[tooSmall.length - 1]); continue; }
+        const weightSum = pool.reduce((n, t) => n + t.weight, 0);
+        for (const t of pool) {
+          const g = got.get(t.id)!;
+          reserve(t, s, g);
+          const piece = s.pieces[s.pieces.length - 1]!;
+          piece.gain = g;
+          piece.spare = spare;
+          piece.weightSum = weightSum;
         }
-        for (const sh of shares) { sh.x.p.len += sh.whole; sh.x.p.gain += sh.whole; }
+        break;
       }
-      for (const p of s.pieces) { p.spare = offered; p.weightSum = weightSum; }
     }
   }
 

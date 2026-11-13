@@ -3,12 +3,14 @@
  * reported as issues, never guessed (F-19).
  */
 import type { Anchor, Horizon, InstantISO, ScheduleDoc } from '../domain/types';
-import { instantToMinute, isValidZone, minuteToInstant, wallToInstant } from '../time/zone';
+import { addDays, instantToMinute, isValidZone, minuteToInstant, wallToInstant } from '../time/zone';
 import type { CalendarPort, IcsImport, IcsIssue } from './ports';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 200;
 const MAX_TITLE = 120;
+/** Issues listed one by one; the rest are summed up in a final issue so a hostile file cannot flood the report. */
+export const MAX_ISSUES = 100;
 
 interface Prop {
   readonly name: string;
@@ -74,8 +76,11 @@ interface RawEvent {
   recurrence: boolean;
 }
 
+/** Wall clock of a zoned DTSTART, kept so a nominal DURATION (days, weeks) can be added in that zone. */
+interface Wall { readonly date: string; readonly hhmm: string; readonly secs: number; readonly tzid: string }
+
 type Dt =
-  | { kind: 'ok'; epochMs: number }
+  | { kind: 'ok'; epochMs: number; wall: Wall | null }
   | { kind: 'issue'; reason: IcsIssue['reason']; why: string };
 
 function parseDateTime(p: Prop): Dt {
@@ -90,21 +95,37 @@ function parseDateTime(p: Prop): Dt {
     return { kind: 'issue', reason: 'malformed', why: `has an impossible ${p.name} date or time` };
   }
   const secs = Math.min(s, 59) * 1000;
-  if (m[7] !== '') return { kind: 'ok', epochMs: probe.getTime() - (s - Math.min(s, 59)) * 1000 };
+  if (m[7] !== '') return { kind: 'ok', epochMs: probe.getTime() - (s - Math.min(s, 59)) * 1000, wall: null };
   const tzid = p.params.get('TZID');
   if (tzid === undefined) return { kind: 'issue', reason: 'floating-time', why: 'has a floating time (no zone), which is not guessed' };
   if (!isValidZone(tzid)) return { kind: 'issue', reason: 'unknown-tzid', why: `uses the time zone "${tzid}", which is not an IANA name` };
   const date = `${m[1]}-${m[2]}-${m[3]}`;
-  const r = wallToInstant(date, `${m[4]}:${m[5]}`, tzid);
-  return { kind: 'ok', epochMs: r.epochMs + secs };
+  const hhmm = `${m[4]}:${m[5]}`;
+  const r = wallToInstant(date, hhmm, tzid);
+  return { kind: 'ok', epochMs: r.epochMs + secs, wall: { date, hhmm, secs, tzid } };
 }
 
-function parseDuration(v: string): number | null {
+/**
+ * RFC 5545 3.3.6: weeks and days are NOMINAL (calendar days in the start's zone, so P1D across a DST
+ * change ends at the same wall time), hours, minutes and seconds are EXACT.
+ */
+interface Duration { readonly sign: 1 | -1; readonly days: number; readonly exactMs: number }
+function parseDuration(v: string): Duration | null {
   const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(v.trim());
   if (!m || v.trim().length <= 1 || /T$/i.test(v.trim())) return null;
   const n = (i: number): number => Number(m[i] ?? 0);
-  const sec = n(2) * 604800 + n(3) * 86400 + n(4) * 3600 + n(5) * 60 + n(6);
-  return (m[1] === '-' ? -sec : sec) * 1000;
+  const days = n(2) * 7 + n(3);
+  if (days > 3660) return null; // ten years: nothing a day planner can show, and keeps the date arithmetic finite
+  return { sign: m[1] === '-' ? -1 : 1, days, exactMs: (n(4) * 3600 + n(5) * 60 + n(6)) * 1000 };
+}
+
+function addDuration(start: Extract<Dt, { kind: 'ok' }>, d: Duration): number {
+  let base = start.epochMs + d.sign * d.days * 86_400_000; // UTC start: a calendar day is 24 h
+  if (start.wall !== null && d.days > 0) {
+    const w = start.wall;
+    base = wallToInstant(addDays(w.date, d.sign * d.days), w.hhmm, w.tzid).epochMs + w.secs * 1000;
+  }
+  return base + d.sign * d.exactMs;
 }
 
 function tidy(summary: string | null): string {
@@ -115,11 +136,18 @@ function tidy(summary: string | null): string {
 function importIcs(source: string, day: Omit<Horizon, 'nowMin'>): IcsImport {
   const anchors: Anchor[] = [];
   const issues: IcsIssue[] = [];
+  let unlisted = 0;
   const skipped = { outsideDay: 0, ownBlocks: 0 };
-  const bad = (uid: string | null, detail: string): void => {
-    issues.push({ uid, reason: 'malformed', detail });
+  const push = (i: IcsIssue): void => {
+    if (issues.length < MAX_ISSUES) issues.push(i);
+    else unlisted += 1;
   };
-  const done = (): IcsImport => ({ anchors: sortAnchors(anchors), issues, skipped });
+  const bad = (uid: string | null, detail: string): void => push({ uid, reason: 'malformed', detail });
+  const done = (): IcsImport => ({
+    anchors: sortAnchors(anchors),
+    issues: unlisted === 0 ? issues : [...issues, { uid: null, reason: 'malformed', detail: `And ${unlisted} more events with problems, not listed one by one.` }],
+    skipped,
+  });
 
   if (source.length > MAX_BYTES / 4 && new TextEncoder().encode(source).length > MAX_BYTES) {
     bad(null, 'The file is larger than 2 MB, so nothing was imported.');
@@ -163,15 +191,20 @@ function importIcs(source: string, day: Omit<Horizon, 'nowMin'>): IcsImport {
   if (cur !== null) events.push({ ev: cur, terminated: false });
 
   const seenUids = new Set<string>();
+  const usedIds = new Set<string>();
   let capReported = false;
   for (const { ev, terminated } of events) {
     const uid = ev.uid === '' ? null : ev.uid;
     const label = ev.summary !== null && tidy(ev.summary) !== 'Untitled event' ? `"${tidy(ev.summary)}"` : 'An event';
     const issue = (reason: IcsIssue['reason'], why: string): void => {
-      issues.push({ uid, reason, detail: `${label} ${why}.` });
+      push({ uid, reason, detail: `${label} ${why}.` });
     };
 
     if (ev.props.get('X-JELLY-KIND')?.value.trim().toLowerCase() === 'block') { skipped.ownBlocks += 1; continue; }
+    // Neither is a fixed point: a cancelled event does not happen, a transparent one is free time
+    // (RFC 5545 3.8.2.7, 3.8.1.11). ports.ts has no skip counter for them, so they are reported as issues.
+    if (ev.props.get('STATUS')?.value.trim().toUpperCase() === 'CANCELLED') { issue('malformed', 'is cancelled, so it is not a fixed point'); continue; }
+    if (ev.props.get('TRANSP')?.value.trim().toUpperCase() === 'TRANSPARENT') { issue('malformed', 'is marked as free time (transparent), so it is not a fixed point'); continue; }
     if (ev.recurrence) { issue('recurrence', 'repeats, and recurring events are not imported'); continue; }
     if (uid !== null) {
       if (seenUids.has(uid)) { issue('malformed', 'has a duplicate UID, so only the first copy was kept'); continue; }
@@ -193,7 +226,7 @@ function importIcs(source: string, day: Omit<Horizon, 'nowMin'>): IcsImport {
     } else if (dur) {
       const dms = parseDuration(dur.value);
       if (dms === null) { issue('malformed', 'has an unreadable DURATION'); continue; }
-      endMs = s.epochMs + dms;
+      endMs = addDuration(s, dms);
     } else { issue('malformed', 'has neither DTEND nor DURATION'); continue; }
     if (endMs <= s.epochMs) { issue('malformed', 'ends at or before it starts'); continue; }
 
@@ -210,8 +243,14 @@ function importIcs(source: string, day: Omit<Horizon, 'nowMin'>): IcsImport {
       }
       continue;
     }
+    // Deterministic ids. A UID names the event (duplicates were dropped above); without one, the
+    // content does. Identical UID-less copies, or a hash collision, get an ordinal so ids stay unique.
+    const stem = `ics-${fnv1a(uid !== null ? `${uid}\n${dtstart.value}` : `\n${dtstart.value}\n${dtend?.value ?? ''}\n${dur?.value ?? ''}\n${ev.summary ?? ''}`)}`;
+    let id = stem;
+    for (let n = 2; usedIds.has(id); n += 1) id = `${stem}-${n}`;
+    usedIds.add(id);
     anchors.push({
-      id: `ics-${fnv1a(`${uid ?? ''}\n${dtstart.value}`)}`,
+      id,
       title: tidy(ev.summary),
       startMin: cs,
       endMin: ce,

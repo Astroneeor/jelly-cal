@@ -20,6 +20,7 @@ export interface Violation {
  *   result must be one of `input.fixed`, unchanged. Fixed blocks are history: they may overlap
  *   an anchor or exceed a task's maximum, and that is not the solver's violation.
  * - A planned allocation never starts before `nowMin` (in-progress blocks are frozen, ADR-0004).
+ * - A contiguous task never has more than one planned-or-frozen block once the solver has planned any.
  */
 export function checkScheduleInvariants(input: SolveInput, result: SolveResult): Violation[] {
   const v: Violation[] = [];
@@ -127,7 +128,10 @@ export function checkScheduleInvariants(input: SolveInput, result: SolveResult):
     if (total < t.minMin) {
       if (short !== t.minMin - total) add('unreported-deficit', `${t.id} placed ${total} of min ${t.minMin}`);
     } else if (short !== undefined) add('false-deficit', t.id);
-    if (!t.splittable && planned.length > 1) add('contiguous-task-split', t.id);
+    // A contiguous task is one block. A frozen block is that block already under way, so the solver may
+    // not add a planned piece next to it either. (Completed history the user split is not the solver's doing.)
+    const frozenCount = mine.filter((al) => al.state === 'frozen').length;
+    if (!t.splittable && planned.length > 0 && planned.length + frozenCount > 1) add('contiguous-task-split', `${t.id}: ${frozenCount} frozen + ${planned.length} planned`);
     if (t.splittable && t.minChunkMin !== undefined) {
       for (const al of planned) if (al.endMin - al.startMin < t.minChunkMin) add('chunk-too-small', `${al.id} ${al.endMin - al.startMin} < ${t.minChunkMin}`);
     }

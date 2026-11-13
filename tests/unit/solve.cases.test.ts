@@ -190,8 +190,12 @@ describe('ACCEPTANCE cases', () => {
     const r = run(i);
     expect(r.allocations.filter((a) => a.state !== 'planned')).toEqual(fixed);
     expect(r.allocations.filter((a) => a.state === 'planned').every((a) => a.startMin >= 130)).toBe(true);
-    // b has 40 of its 60 on the ribbon already; only the missing 20 is planned, after its frozen piece.
-    expect(r.allocations.filter((a) => a.taskId === 'b' && a.state === 'planned').map((a) => a.endMin - a.startMin)).toEqual([20]);
+    // b has 40 of its 60 on the ribbon already. It is contiguous, so its missing 20 is NOT booked as a
+    // second block (that would split it); 40 is above its 30 minimum, so there is no deficit either.
+    expect(r.allocations.filter((a) => a.taskId === 'b')).toEqual([fixed[1]]);
+    expect(r.deficits).toEqual([]);
+    expect(why(r, 'b').cause).toBe('fixed');
+    expect(blocks(r, 'c')).toEqual([[130, 190]]);
     expect(why(r, 'a').cause).toBe('fixed');
   });
 
@@ -203,8 +207,9 @@ describe('ACCEPTANCE cases', () => {
   });
 
   it('generated ids never collide with a frozen piece of the same task', () => {
+    // Splittable: a contiguous task with a frozen block gets no second block at all.
     const fixed: Allocation[] = [{ id: 'al-a', taskId: 't-a', startMin: 0, endMin: 30, state: 'frozen' }];
-    const r = run(day({ nowMin: 30, fixed, tasks: [task('t-a', { targetMin: 60 })] }));
+    const r = run(day({ nowMin: 30, fixed, tasks: [task('t-a', { targetMin: 60, splittable: true })] }));
     expect(r.allocations.map((a) => a.id)).toEqual(['al-a', 'al-a~2']);
   });
 
@@ -304,5 +309,76 @@ describe('determinism', () => {
     const each = (performance.now() - t0) / 50;
     console.log(`solve(50 tasks, 12 anchors): ${each.toFixed(3)} ms`);
     expect(each).toBeLessThan(20); // budget is 4 ms on an idle machine; this bound only guards against an accidental blow-up under load
+  });
+});
+
+describe('review fixes: minimum floor, frozen contiguous work, open stretches, deltas', () => {
+  it('the user minimum is the floor; the 15 minute no-sliver rule only applies once history covers the minimum', () => {
+    const own = run(day({ mode: 'target', anchors: [anchor('a', 0, 100), anchor('b', 112, 600)], tasks: [task('call', { targetMin: 30, minMin: 10, maxMin: 30 })] }));
+    expect(blocks(own, 'call')).toEqual([[100, 112]]);
+    expect(why(own, 'call').detail).toContain('12 min, which is at least its minimum');
+    // 40 done covers the 30 minimum; a 10 minute remnant gap is not worth an extra block, a 15 minute one is.
+    const done: Allocation[] = [{ id: 'd', taskId: 'x', startMin: 0, endMin: 40, state: 'completed' }];
+    const sliver = run(day({ mode: 'target', fixed: done, anchors: [anchor('a', 40, 100), anchor('b', 110, 600)], tasks: [task('x', { targetMin: 60, minMin: 30 })] }));
+    expect(sliver.allocations).toEqual(done);
+    expect(sliver.unscheduled).toEqual([]);
+    expect(why(sliver, 'x').detail).toContain('Needs 15 min (its 30 min minimum is already met, and a shorter extra block is not worth placing)');
+    const worth = run(day({ mode: 'target', fixed: done, anchors: [anchor('a', 40, 100), anchor('b', 115, 600)], tasks: [task('x', { targetMin: 60, minMin: 30 })] }));
+    expect(blocks(worth, 'x')).toEqual([[0, 40], [100, 115]]);
+  });
+
+  it('a contiguous task frozen short below its minimum reports the deficit and books no second block', () => {
+    const fixed: Allocation[] = [{ id: 'al-e', taskId: 'e', startMin: 0, endMin: 20, state: 'frozen' }];
+    const r = run(day({ nowMin: 10, fixed, tasks: [task('e', { targetMin: 60, minMin: 30 })] }));
+    expect(r.allocations).toEqual(fixed);
+    expect(r.deficits).toEqual([{ taskId: 'e', shortByMin: 10 }]);
+    expect(why(r, 'e').detail).toContain('not booked as a second block');
+  });
+
+  it('the oracle flags a planned block next to a frozen block of the same contiguous task', () => {
+    const i = day({ nowMin: 10, fixed: [{ id: 'f', taskId: 'e', startMin: 0, endMin: 20, state: 'frozen' }], tasks: [task('e')] });
+    const r = solve(i);
+    const forged = { ...r, allocations: [...r.allocations, { id: 'p', taskId: 'e', startMin: 20, endMin: 60, state: 'planned' as const }] };
+    expect(checkScheduleInvariants(i, forged).map((v) => v.code)).toContain('contiguous-task-split');
+  });
+
+  it('proportional: an empty open stretch is shared by weight among splittable tasks that may use it', () => {
+    const tasks = [
+      task('s1', { targetMin: 60, minMin: 30, maxMin: 600, splittable: true, weight: 1 }),
+      task('s2', { targetMin: 60, minMin: 30, maxMin: 600, splittable: true, weight: 3, priority: 2 }),
+      task('z', { targetMin: 30, minMin: 30, maxMin: 600, splittable: true, weight: 0, priority: 3 }),
+      task('c', { targetMin: 30, minMin: 30, maxMin: 600, weight: 5, priority: 3 }),
+    ];
+    const r = run(day({ anchors: [anchor('x', 210, 230)], breakFloorMin: 10, tasks }));
+    // 0-210 holds s1, s2, c and z at target with 3 breaks: no spare. 230-600 is empty: 370 - 10 break
+    // = 360, split 1:3 between the splittable, weighted tasks; z (weight 0) and c (contiguous) take none.
+    expect(blocks(r, 's1')).toEqual([[0, 60], [230, 320]]);
+    expect(blocks(r, 's2')).toEqual([[70, 130], [330, 600]]);
+    expect(blocks(r, 'z')).toHaveLength(1);
+    expect(blocks(r, 'c')).toHaveLength(1);
+    // Target mode never hands out spare time.
+    expect(run(day({ mode: 'target', anchors: [anchor('x', 210, 230)], breakFloorMin: 10, tasks })).free).toContainEqual({ startMin: 230, endMin: 600, kind: 'free' });
+  });
+
+  it('proportional: an empty stretch is not offered outside a task’s assigned gap, nor before a task that must follow it', () => {
+    const pinned = run(day({ anchors: [anchor('x', 60, 120)], tasks: [task('s', { targetMin: 60, maxMin: 300, splittable: true, placement: { kind: 'gaps', gapIds: ['gap:start:x'] } })] }));
+    expect(blocks(pinned, 's')).toEqual([[0, 60]]);
+    const ordered = run(day({ anchors: [anchor('x', 60, 120), anchor('y', 180, 600)], tasks: [
+      task('first', { targetMin: 60, maxMin: 300, splittable: true }),
+      task('then', { targetMin: 60, minMin: 60, maxMin: 60, after: ['first'] }),
+    ] }));
+    expect(blocks(ordered, 'first')).toEqual([[0, 60]]);
+    expect(blocks(ordered, 'then')).toEqual([[120, 180]]);
+  });
+
+  it('diff: a later piece of a split task that moves is reported even when the first start and the total stay', () => {
+    const t = task('s', { targetMin: 90, minMin: 90, maxMin: 90, splittable: true, minChunkMin: 30 });
+    const before = day({ mode: 'target', anchors: [anchor('a', 30, 100), anchor('b', 160, 600)], tasks: [t] });
+    const after = day({ mode: 'target', anchors: [anchor('a', 30, 120), anchor('b', 180, 600)], tasks: [t] });
+    const rb = run(before);
+    const ra = run(after);
+    expect(blocks(rb, 's')).toEqual([[0, 30], [100, 160]]);
+    expect(blocks(ra, 's')).toEqual([[0, 30], [120, 180]]);
+    expect(diff({ input: before, result: rb }, { input: after, result: ra }).changed).toContainEqual({ subjectId: 's', kind: 'task', startDeltaMin: 20, durationDeltaMin: 0 });
   });
 });

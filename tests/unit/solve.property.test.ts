@@ -86,10 +86,35 @@ describe('solver properties (ACCEPTANCE.md)', () => {
   });
 
   it('is idempotent: solving again with its own output as the committed schedule changes nothing', () => {
-    fc.assert(fc.property(arbInput, (input) => {
+    // Committing a result is what planner.settle does on a tick (ADR-0004): planned blocks that start
+    // before the new now become frozen input, the rest is re-solved. Doing that step a second time at
+    // the same now must change nothing, and the first step must keep every block it froze.
+    const settleAt = (input: SolveInput, r: ReturnType<typeof solve>, now: number): SolveInput => ({
+      ...input,
+      horizon: { ...input.horizon, nowMin: now },
+      fixed: r.allocations.filter((x) => x.state !== 'planned' || x.startMin < now).map((x) => (x.state === 'planned' ? { ...x, state: 'frozen' as const } : x)),
+    });
+    fc.assert(fc.property(arbInput, fc.double({ min: 0, max: 1, noNaN: true }), (input, at) => {
       const a = solve(input);
-      const again = solve({ ...input, fixed: a.allocations.filter((x) => x.state !== 'planned') });
-      expect(again).toEqual(a);
+      // Committing at the same now freezes nothing new: the very same result.
+      expect(solve(settleAt(input, a, input.horizon.nowMin ?? 0))).toEqual(input.horizon.nowMin === null ? solve({ ...input, horizon: { ...input.horizon, nowMin: 0 } }) : a);
+      // Committing at a later now, then committing again at that now: a fixed point.
+      const from = input.horizon.nowMin ?? 0;
+      const now = from + Math.floor(at * (input.horizon.lengthMin - from));
+      const once = settleAt(input, a, now);
+      const b = solve(once);
+      expect(checkScheduleInvariants(once, b)).toEqual([]);
+      for (const f of once.fixed) expect(b.allocations).toContainEqual(f);
+      const twice = settleAt(once, b, now);
+      const byId = (xs: readonly Allocation[]) => [...xs].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+      expect(byId(twice.fixed)).toEqual(byId(once.fixed)); // nothing re-planned before now, nothing lost
+      expect(solve(twice)).toEqual(b);
+      // Work the plan had already started is not booked a second time: a contiguous task the plan
+      // gave one block keeps exactly one block.
+      for (const t of input.tasks) {
+        if (t.splittable || input.fixed.some((x) => x.taskId === t.id)) continue;
+        if (a.allocations.filter((x) => x.taskId === t.id).length === 1) expect(b.allocations.filter((x) => x.taskId === t.id).length).toBeLessThanOrEqual(1);
+      }
     }), RUNS);
   });
 
