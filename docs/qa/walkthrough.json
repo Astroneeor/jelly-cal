@@ -19,7 +19,7 @@
         }
       ],
       "keysToFirstPlannedDay": 10,
-      "msToFirstPlannedDay": 406,
+      "msToFirstPlannedDay": 322,
       "focusWithoutVisibleRing": [],
       "totalKeys": 25,
       "pageErrors": []
@@ -41,7 +41,7 @@
         }
       ],
       "tapsToFirstPlannedDay": 1,
-      "msToFirstPlannedDay": 268,
+      "msToFirstPlannedDay": 281,
       "scrollWidth": 390,
       "visibleControlsUnder44px": [
         "INPUT: 1x1",

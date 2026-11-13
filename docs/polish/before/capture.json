@@ -1,0 +1,327 @@
+{
+  "capturedWith": "playwright chromium headless",
+  "now": "2026-11-12T13:20:00.000Z",
+  "zone": "America/Toronto",
+  "shots": [
+    {
+      "file": "desktop-1440-start.png",
+      "state": "no day yet: template chooser",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-day.png",
+      "state": "study/gym template day, now 08:20",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-preview.png",
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-collision.png",
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-selected.png",
+      "state": "a flexible block selected: why it sits here",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-captured.png",
+      "state": "quick capture added: lands in Unscheduled",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-empty.png",
+      "state": "blank day: no fixed points yet",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-dialog-error.png",
+      "state": "add fixed point submitted empty: problems listed",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-storage-blocked.png",
+      "state": "storage blocked (no IndexedDB): not saving warning",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "desktop-1440-unreadable.png",
+      "state": "stored day from a newer format: cannot be read, import offered",
+      "errors": [],
+      "scrollWidth": 1440,
+      "viewportWidth": 1440,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-start.png",
+      "state": "no day yet: template chooser",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-day.png",
+      "state": "study/gym template day, now 08:20",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-preview.png",
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-collision.png",
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-selected.png",
+      "state": "a flexible block selected: why it sits here",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-captured.png",
+      "state": "quick capture added: lands in Unscheduled",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-empty.png",
+      "state": "blank day: no fixed points yet",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-dialog-error.png",
+      "state": "add fixed point submitted empty: problems listed",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-storage-blocked.png",
+      "state": "storage blocked (no IndexedDB): not saving warning",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "tablet-768-unreadable.png",
+      "state": "stored day from a newer format: cannot be read, import offered",
+      "errors": [],
+      "scrollWidth": 768,
+      "viewportWidth": 768,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-start.png",
+      "state": "no day yet: template chooser",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-day.png",
+      "state": "study/gym template day, now 08:20",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-preview.png",
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-collision.png",
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-selected.png",
+      "state": "a flexible block selected: why it sits here",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-captured.png",
+      "state": "quick capture added: lands in Unscheduled",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-empty.png",
+      "state": "blank day: no fixed points yet",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-dialog-error.png",
+      "state": "add fixed point submitted empty: problems listed",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-storage-blocked.png",
+      "state": "storage blocked (no IndexedDB): not saving warning",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "phone-390-unreadable.png",
+      "state": "stored day from a newer format: cannot be read, import offered",
+      "errors": [],
+      "scrollWidth": 390,
+      "viewportWidth": 390,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-start.png",
+      "state": "no day yet: template chooser",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-day.png",
+      "state": "study/gym template day, now 08:20",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-preview.png",
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-collision.png",
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-selected.png",
+      "state": "a flexible block selected: why it sits here",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-captured.png",
+      "state": "quick capture added: lands in Unscheduled",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-empty.png",
+      "state": "blank day: no fixed points yet",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-dialog-error.png",
+      "state": "add fixed point submitted empty: problems listed",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-storage-blocked.png",
+      "state": "storage blocked (no IndexedDB): not saving warning",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    },
+    {
+      "file": "zoom200-1440-unreadable.png",
+      "state": "stored day from a newer format: cannot be read, import offered",
+      "errors": [],
+      "scrollWidth": 720,
+      "viewportWidth": 720,
+      "smallControls": []
+    }
+  ]
+}

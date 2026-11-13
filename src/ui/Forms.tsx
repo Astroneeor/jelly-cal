@@ -58,8 +58,8 @@ export function AnchorForm({ horizon, anchor, onSubmit, onClose }: { horizon: Da
       const later = wallToMinute({ ...horizon, startInstant: new Date(Date.parse(horizon.startInstant) + (s.min + 1) * 60_000).toISOString() }, to);
       end = later ? { min: later.min + s.min + 1, adjusted: later.adjusted } : null;
     }
-    if (!s) p.push(`The start is outside this day (${window_}).`);
-    if (!eAll) p.push(`The end is outside this day (${window_}).`);
+    if (!s) p.push(from.trim() === '' ? 'Choose a start time.' : `The start is outside this day (${window_}).`);
+    if (!eAll) p.push(to.trim() === '' ? 'Choose an end time.' : `The end is outside this day (${window_}).`);
     else if (s && (!end || end.min <= s.min)) p.push('The end needs to be after the start.');
     setProblems(p);
     if (p.length > 0 || !s || !end) return;

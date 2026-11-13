@@ -153,7 +153,7 @@ test('pointer: dragging a fixed point previews the day; dragging it onto another
   // On through Dinner (19:00–19:45): 16:30 + 2 h 10 = 18:40–19:40.
   await dragBy(130);
   await expect(status(page)).toContainText('Gym 17:00 → 18:40');
-  await expect(status(page)).toContainText('These two fixed points overlap');
+  await expect(status(page)).toContainText('Fixed points cannot overlap');
   await expect(status(page).getByRole('button', { name: 'Keep change' })).toBeDisabled();
   await expect(page.getByTestId('collision')).toContainText('Dinner overlaps Gym by 40 min. Nothing was moved or removed.');
   await expect(anchor(page, 'Gym')).toBeVisible();
@@ -283,6 +283,8 @@ test('files: bad imports change nothing, a good import is one Undo away, calenda
     'END:VCALENDAR', ''].join('\r\n');
   await page.getByTestId('import-ics').setInputFiles({ name: 'cal.ics', mimeType: 'text/calendar', buffer: Buffer.from(calendar) });
   await expect(report).toContainText('1 event from the calendar file');
+  // Stage 05: a partly successful import is information, not a failure (QA 04 copy finding).
+  await expect(report).toHaveClass(/problems--info/);
   await expect(report.locator('li').filter({ hasText: 'Not imported' })).toHaveCount(2);
   await expect(status(page)).toContainText('Imported 1 calendar event');
   await expect(anchor(page, 'Dentist')).toContainText('15:00–15:30');

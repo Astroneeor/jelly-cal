@@ -1,12 +1,12 @@
 /** The ledger: what would change, why a block sits where it does, what is waiting, and the day's file and sync status. */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { googleCalendar } from '../adapters/calendar-google';
 import type { UnscheduledReason } from '../domain/types';
 import { edits, SNAP_MIN } from '../state/planner';
 import type { Action, PlannerState, Preview, Solved } from '../state/planner';
 import { clockLabel } from '../time/zone';
-import { duration, signedDuration } from './format';
+import { duration, range, signedDuration } from './format';
 import { moveLabel } from './Ribbon';
 import type { Selection } from './Ribbon';
 import { syncConfigured } from './useSync';
@@ -40,13 +40,20 @@ export function StatusBar({ state, preview, dispatch }: Pick<LedgerProps, 'state
   const { draft, notice } = state;
   const clash = preview && preview.after.result.status === 'collision';
   const n = preview?.consequences ?? 0;
+  // Name both sides of each overlap with their times: on a phone the half-width clash blocks have no
+  // room for times beside the grip, so this sentence is where they are read (stage 05).
+  const clashText = clash ? preview.after.result.collisions.map((c) => {
+    const h = preview.after.input.horizon;
+    const [x, y] = c.anchorIds.map((id) => preview.after.input.anchors.find((a) => a.id === id)!).sort((p, q) => p.startMin - q.startMin);
+    return `${x!.title} ${range(h, x!.startMin, x!.endMin)} overlaps ${y!.title} ${range(h, y!.startMin, y!.endMin)} by ${duration(c.overlapMin)}.`;
+  }).join(' ') : '';
   return (
     <div className="bar" role="status" aria-live="polite" data-phase={draft ? 'preview' : notice ? notice.tone : 'rest'}>
       {draft && preview && (
         <>
           {notice?.tone === 'refused' && <p className="bar-refused" role="alert">{notice.text}</p>}
           <p>
-            <strong>Preview</strong> {draft.label}. {clash ? 'These two fixed points overlap, so this cannot be kept as it is. Nothing was moved or removed.' : `${n === 0 ? 'Nothing else would move' : `${n} ${n === 1 ? 'block' : 'blocks'} would adjust`}. Nothing is saved yet.`}
+            <strong>Preview</strong> {draft.label}. {clash ? `${clashText} Fixed points cannot overlap, so this cannot be kept as it is. Nothing was moved or removed.` : `${n === 0 ? 'Nothing else would move' : `${n} ${n === 1 ? 'block' : 'blocks'} would adjust`}. Nothing is saved yet.`}
           </p>
           <span className="bar-actions">
             <button type="button" className="btn btn--solid" disabled={!!clash} onClick={() => dispatch({ type: 'keep' })}>Keep change</button>
@@ -168,6 +175,7 @@ export function Ledger(p: LedgerProps) {
           <section data-testid="ledger-changes">
             <h2>What would change</h2>
             {preview.delta.changed.length + preview.delta.newlyUnscheduled.length + preview.delta.newlyScheduled.length === 0 && <p className="note">Only the edit itself. No other block moves.</p>}
+            {preview.delta.changed.length > 0 && <p className="note" data-testid="before-lane-note">The narrow dashed lane at the right edge of the day shows where each changed block was before.</p>}
             <ul className="changes">
               {preview.delta.changed.map((d) => (
                 <li key={d.subjectId}>
@@ -204,7 +212,9 @@ export function Ledger(p: LedgerProps) {
             <>
               <p>{why(selTask.id)}</p>
               <p className="bounds" data-testid="ledger-bounds">
-                {total(selTask.id) > 0 ? `${duration(total(selTask.id))} today` : 'Not placed'} · can be {duration(selTask.minMin)} to {duration(selTask.maxMin)} · target {duration(selTask.targetMin)}
+                {/* Each clause is kept on one line (stage 05: "target 30 / min" wrapped mid-value). */}
+                {[total(selTask.id) > 0 ? `${duration(total(selTask.id))} today` : 'Not placed', `can be ${duration(selTask.minMin)} to ${duration(selTask.maxMin)}`, `target ${duration(selTask.targetMin)}`]
+                  .map((clause, i) => <Fragment key={i}>{i > 0 ? ' · ' : ''}<span className="nowrap">{clause}</span></Fragment>)}
               </p>
               <div className="form-actions">
                 <button type="button" className="btn" onClick={() => p.onEdit(selection!)}>Edit…</button>

@@ -89,6 +89,29 @@ export function App() {
   }, [drafting, dispatch]);
 
   const select = useCallback((s: Selection) => { setSelection(s); if (s) setDrawerOpen(true); }, []);
+  // On a phone the drawer opened over the block that was just selected (stage 05 screenshot
+  // phone-390-selected). Once it is open, bring that block into the strip of ribbon above it.
+  const scrollTarget = useRef<string | null>(null);
+  useEffect(() => {
+    if (!narrow || !drawerOpen || !selection) return;
+    const key = selection.allocationId ?? selection.id;
+    if (scrollTarget.current === key) return;
+    scrollTarget.current = key;
+    const frame = window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-testid="block-${CSS.escape(key)}"]`);
+      const drawer = document.querySelector<HTMLElement>('.ledger');
+      if (!el || !drawer) return;
+      const r = el.getBoundingClientRect();
+      const visibleBottom = drawer.getBoundingClientRect().top;
+      const margin = 40; // room for a now tag sitting on the line above the block
+      if (r.top < margin || r.top > visibleBottom - 48) {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollBy({ top: r.top - margin, behavior: reduce ? 'auto' : 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [narrow, drawerOpen, selection]);
+  useEffect(() => { if (!drawerOpen || !selection) scrollTarget.current = null; }, [drawerOpen, selection]);
   const doc = state ? (state.draft?.doc ?? state.committed) : null;
 
   const onCapture = (e: FormEvent<HTMLFormElement>) => {
@@ -162,7 +185,9 @@ export function App() {
         ...(r.skipped.ownBlocks > 0 ? [`${r.skipped.ownBlocks} flexible blocks from a Jelly Timeline export, not imported as fixed points.`] : []),
         ...r.issues.map((i) => `Not imported: ${i.detail}`),
       ];
-      setReport({ tone: r.issues.length > 0 || fresh.length === 0 ? 'refused' : 'done', lines });
+      // Partly successful imports are not failures: what was added is pending in the preview, and the
+      // skipped events are listed as information (QA 04 copy finding). Only 'nothing added' is refused.
+      setReport({ tone: fresh.length === 0 ? 'refused' : 'done', lines });
       if (fresh.length > 0) dispatch({ type: 'propose', hold: true, label: `Imported ${fresh.length} calendar ${fresh.length === 1 ? 'event' : 'events'}`, subjectId: null, edit: edits.addAnchors(fresh) });
       setDrawerOpen(true);
     })(),
@@ -229,7 +254,7 @@ export function App() {
           </div>
         )}
         {!narrow && controls}
-        {state && fixedCount > 0 && <p className="note" id="move-hint">Drag a fixed point by its grip, or focus it and press ↑ or ↓. You see what would change before anything is saved.</p>}
+        {state && fixedCount > 0 && <p className="note" id="move-hint">Drag a fixed point by its grip, or focus it and press ↑ or ↓. You see what would change before anything is saved; Enter keeps it, Esc cancels.</p>}
       </header>
 
       <main className="day" aria-label="Day ribbon">
@@ -244,10 +269,10 @@ export function App() {
         )}
         {phase.kind === 'no-day' && (
           <>
+            {day.durability === 'memory-only' && <p className="banner banner--warn" role="alert"><strong>This browser is not saving.</strong> Storage is blocked, so a day planned here is gone when this tab closes. You can still plan, then use Export day to keep a copy.</p>}
             <StartDay date={date} onStart={day.open} />
             <div className="start-import">
               <label className="btn">Or import a day file<input type="file" className="sr-only" accept="application/json,.json" data-testid="import-json-empty" onChange={(e) => { const f = e.target.files?.[0]; if (f) files.importJson(f); e.target.value = ''; }} /></label>
-              {day.durability === 'memory-only' && <p className="banner banner--warn" role="alert"><strong>This browser is not saving.</strong> Storage is blocked. You can still plan; export a copy to keep it.</p>}
               {report && <ul className={`problems${report.tone === 'done' ? ' problems--info' : ''}`} role="status" data-testid="file-report">{report.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
             </div>
           </>

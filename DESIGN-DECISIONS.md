@@ -132,3 +132,6 @@ A separate reviewer agent, given the requirements and the files but not my concl
 - Human comprehension of any of this. No person other than the author has used it.
 - WebKit, Firefox, real phones, touch dragging on hardware, screen readers, forced colours.
 - Frame rate of the spring on a low-end phone.
+
+## Stage 05 status of the list above
+See `POLISH.md`. Fixed, with before/after captures in `docs/polish/`: the now tag over the block at now, unlabelled before-lane (now explained in the ledger), the phone drawer covering the selected block, the hidden collision times on phones (now stated in the bar), and the Enter/Space question (kept; the hint now says Enter keeps, Esc cancels). Still open and listed there: phone preview footprint, spring overshoot crossing for a few frames, the off-grid specimen CSS, and the first action sitting below the fold on a phone.

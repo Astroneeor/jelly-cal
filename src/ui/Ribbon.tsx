@@ -191,7 +191,7 @@ export function Ribbon({ shown, preview, selection, onSelect, dispatch }: Props)
     ...result.free.map((f) => ({
       at: f.startMin + 0.1,
       node: f.kind === 'break' ? (
-        <li key={`break-${f.startMin}`} className="block block--break" style={geo(f.startMin, f.endMin, 1)} data-testid="block-break">
+        <li key={`break-${f.startMin}`} className={`block block--break${f.endMin - f.startMin < 8 ? ' block--break-thin' : ''}`} style={geo(f.startMin, f.endMin, 1)} data-testid="block-break">
           <span className="block-time">break · {duration(f.endMin - f.startMin)}</span>
         </li>
       ) : (
@@ -212,16 +212,16 @@ export function Ribbon({ shown, preview, selection, onSelect, dispatch }: Props)
         ),
       };
     }),
-    ...(now !== null && now < h.lengthMin ? [{ at: now - 0.5, node: <li key="now" className="now" style={{ '--start': now } as CSSProperties}><span>now {clockLabel(h, now)}</span></li> }] : []),
+    ...(now !== null && now < h.lengthMin ? [{ at: now - 0.5, node: <li key="now" className={`now${now < 20 ? ' now--low' : ''}`} style={{ '--start': now } as CSSProperties}><span>now {clockLabel(h, now)}</span></li> }] : []),
   ].sort((a, b) => a.at - b.at);
 
   return (
     <ol className="ribbon" style={{ '--len': h.lengthMin, '--ppm': `${PX_PER_MIN}px` } as CSSProperties} data-testid="ribbon">
       {now !== null && now > 0 && (
-        <li className="past" style={geo(0, now)} aria-hidden="true"><span>{now >= h.lengthMin ? 'this day is over, kept as it happened' : 'earlier today, kept as it happened'}</span></li>
+        <li className="past" style={geo(0, now)} aria-hidden="true">{(now >= 40 || now >= h.lengthMin) && <span>{now >= h.lengthMin ? 'this day is over, kept as it happened' : 'earlier today, kept as it happened'}</span>}</li>
       )}
       {hours.map((x) => (
-        <li key={x.at} className="hour" style={{ '--start': x.at } as CSSProperties} aria-hidden="true"><span>{x.label}{x.offset && <em>{x.offset}</em>}</span></li>
+        <li key={x.at} className={`hour${now !== null && x.at < now ? ' hour--past' : ''}`} style={{ '--start': x.at } as CSSProperties} aria-hidden="true"><span>{x.label}{x.offset && <em>{x.offset}</em>}</span></li>
       ))}
       {ghosts}
       {items.map((x) => x.node)}

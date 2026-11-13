@@ -276,3 +276,41 @@ input[aria-invalid="true"] { border-style: dashed; border-color: var(--coral-dee
   .block--clash .chip + .chip { display: none; }
   .field-row--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- stage 05 polish (each rule names the screenshot defect it fixes; docs/polish/) ---------- */
+/* The now tag sat across the top right corner of the block starting at now. It now sits on top of the
+   line, inside the past region, which is always empty paper. Very early in the day it stays below. */
+.now span { top: -1px; transform: translateY(-100%); border-radius: var(--radius-pill) var(--radius-pill) 0 var(--radius-pill); }
+.now--low span { transform: none; border-radius: 0 var(--radius-pill) var(--radius-pill) var(--radius-pill); }
+/* Hour labels were cut by an anchor's spine and selection ring ("17:0(" in zoom200/phone previews).
+   They draw above blocks, on the colour of the region they sit in. */
+.hour span { z-index: 5; padding-right: 2px; background: var(--paper); border-radius: 2px; line-height: 1.2; }
+.hour--past span { background: var(--paper-deep); }
+/* "break · 10 min" overlapped the edges of the blocks on either side: it is now one compact line on
+   paper, fitted to a 10 minute (12.5px) band, and hidden visually below 8 minutes. */
+.block--break { z-index: 3; pointer-events: none; }
+.block--break .block-time { font-size: 0.6875rem; line-height: 1; padding: 0 var(--space-2); background: var(--paper); border-radius: var(--radius-pill); }
+.block--break-thin .block-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* With the drawer open, the page needs room to scroll the selected block above it. */
+@media (max-width: 1099px) {
+  .page:has(.ledger[data-open="true"]) { padding-bottom: 62vh; }
+}
+/* Colliding anchors on a phone keep their times hidden (no room beside the grip without clipping, seen in
+   docs/polish/after drafts); the preview bar now states both anchors with their times instead. */
+.nowrap { white-space: nowrap; }
+.bounds .nowrap { white-space: normal; display: inline-block; }
+/* The start card and its import row were 560px beside a 600px ribbon column; they now share its edge. */
+.start, .start-import { max-width: 600px; }
+@media (min-width: 1100px) {
+  /* The sticky side columns scroll on their own when taller than the window, but nothing showed that
+     content continued below the cut (reviewer, docs/polish/after desktop-1440-selected/empty). A shadow
+     appears at an edge only while there is more to scroll that way (background-attachment: local covers). */
+  .masthead, .ledger {
+    background:
+      linear-gradient(var(--paper) 30%, transparent) center top / 100% 32px no-repeat local,
+      linear-gradient(transparent, var(--paper) 70%) center bottom / 100% 32px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--ink) 22%, transparent), transparent) center top / 100% 12px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent) center bottom / 100% 12px no-repeat scroll;
+    background-color: var(--paper);
+  }
+}
