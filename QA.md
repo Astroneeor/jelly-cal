@@ -8,20 +8,21 @@ Date: 2026-11-13. Branch `overnight/jelly-timeline`. Host: Linux, Node 22.23.4, 
 2. **Two independent adversarial reviewers.** Neither had written the code. One reviewed the solver, time zones, ICS and JSON import; the other reviewed state, storage, sync, SQL/RLS, scripts and the bundle. Each was told to *prove* defects with failing tests, not to agree. They confirmed **15 code defects and 3 SQL privilege gaps** and flagged one property test as tautological.
 3. **Fixes in two git worktrees with disjoint files**, solver/adapters and state/sync/SQL, merged by the integrator. The reviewer tests were kept as regression tests. The coders changed them only to adapt to new call signatures (diffs inspected; no assertion was weakened).
 4. **A third independent re-review** of the riskiest new code: `commit_schedule` is now SECURITY DEFINER, and undo/redo was rewritten. The SQL held up, with its guard now in `pgtest.sh`. The re-review confirmed **6 more state/sync defects**, all fixed in a third worktree with their repro tests.
-5. **Final full rerun** of every check, listed below, plus an agent-driven keyboard and phone walkthrough.
+5. **Fourth independent re-review (stage-04 attempt 2)** of the Q1–Q6 fixes (commit 634999a), which no one had reviewed. It confirmed **2 more defects with failing tests**, RR4-1 and RR4-2, and suspected a third, RR4-3. All three were fixed in a worktree and merged as 5b42006. The reviewer's tests failed before the fix and pass after it.
+6. **Final full rerun** of every check, listed below, plus an agent-driven keyboard and phone walkthrough. The logs are `.overnight/runner-evidence/04-final-*.log`; the earlier `04-*.log` logs come from attempt 1.
 
 ## Checks (final run)
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
-| Clean install | `npm ci` | exit 0 | `.overnight/runner-evidence/04-npm-ci.log` |
-| Typecheck | `npm run typecheck` | exit 0 | `04-typecheck.log` |
-| Unit: solver properties and cases, time/DST, ICS, JSON, store, sync, planner, reviewer and re-reviewer repros | `npm test` | **329/329 pass** (244 at baseline) | `04-unit.log` |
-| Production build | `npm run build` | exit 0 | `04-build.log` |
-| SQL: migration, two-user RLS (201 assertions), Supabase default-privilege model, privilege matrix, SECURITY DEFINER re-review, rollback, re-apply | `bash scripts/pgtest.sh` | pass | `04-rls.log` |
-| Browser: study/gym journey, drag/collision, modes, files, storage blocked, unreadable day, DST, layout at 1440/390/768/200%, API outage with sync configured | `npx playwright test` | **42/42 pass** (desktop, phone, sync-build) | `04-e2e.log` |
-| Keyboard-only and phone walkthrough with screenshots | `npm run build && node scripts/qa-walkthrough.mjs` | pass | `04-walkthrough.log`, `docs/qa/walkthrough.json`, `docs/qa/*.png` |
-| Design validator | `node scripts/validate-design.mjs` | pass | `04-validate-design.log` |
+| Clean install | `npm ci` | exit 0 | `.overnight/runner-evidence/04-final-npm-ci.log` |
+| Typecheck | `npm run typecheck` | exit 0 | `04-final-typecheck.log` |
+| Unit: solver properties and cases, time/DST, ICS, JSON, store, sync, planner, reviewer and re-reviewer repros | `npm test` | **334/334 pass** (244 at baseline, 329 after attempt 1) | `04-final-unit.log` |
+| Production build | `npm run build` | exit 0 | `04-final-build.log` |
+| SQL: migration, two-user RLS (201 assertions), Supabase default-privilege model, privilege matrix, SECURITY DEFINER re-review, rollback, re-apply | `bash scripts/pgtest.sh` | pass | `04-final-rls.log` |
+| Browser: study/gym journey, drag/collision, modes, files, storage blocked, unreadable day, DST, layout at 1440/390/768/200%, API outage with sync configured | `npx playwright test` | **42/42 pass** (desktop, phone, sync-build) | `04-final-e2e.log` |
+| Keyboard-only and phone walkthrough with screenshots | `npm run build && node scripts/qa-walkthrough.mjs` | pass | `04-final-walkthrough.log`, `docs/qa/walkthrough.json`, `docs/qa/*.png` |
+| Design validator | `node scripts/validate-design.mjs` | pass | `04-final-validate-design.log` |
 
 ## Defects found and fixed
 
@@ -70,6 +71,14 @@ Also fixed: importing into a day still loading raced the load; `replaceUnreadabl
 
 Also fixed: a push conflict whose server copy has identical content is recorded as the base rather than raising a dialog. This is equality, not last-write-wins. A revision already synced is not pushed again on load.
 
+### Re-review of Q1–Q6 (reviewer 4, attempt 2)
+
+| # | Defect | Fix | Proving test |
+|---|---|---|---|
+| RR4-1 | **Undo after a redo of an import or "take theirs" dropped real history.** Blocks that ran after the adopt, or blocks of my own plan that ran while the adopt was undone, were deleted, because `applyReplace` treated everything in the step's `after` doc as that document's own history (Q2 fix incomplete) | A replace step records each side's own history once, at the original replacement (`ReplaceOwn`). Undo, redo and stacks rebuilt from the log all carry it, so blocks recorded later are never dropped | `rr4-review.test.ts`: two in-session cases and one after-reload case |
+| RR4-2 | **Stale-tab push race (Q1 fix incomplete).** `pushDay` checked "newest locally" and then read the shared sync base. A tab that saved and synced between those two reads let the stale tab push older content on the new base, and the server accepted it | The base is read before the stale-local check. A later save in another tab now makes this push a server conflict; an earlier one makes this tab stale-local | `rr4-review.test.ts` race test |
+| RR4-3 | (Suspected by reading the code; the hook is not unit-testable without jsdom.) After a user edit was refused as stale, a later lone clock tick could auto-reload the day and silently drop the edit and its message | `reloadsOnStale` takes a "user write refused" flag, tracked per day until the day is shown again | `rr4-review.test.ts` (pure function); the hook wiring is covered only by review, not by a test |
+
 ### Found by the integrator
 
 - **Keyboard focus ring vanished** when Tab reached the calendar-picker button inside the header date field. The host input matched neither `:focus` nor `:focus-visible`; seen in a cropped screenshot. Fixed with `:focus-within` on text-entry inputs (`src/ui/app.css`). The walkthrough now fails if any Tab stop lacks a visible ring.
@@ -108,7 +117,7 @@ Also fixed: a push conflict whose server copy has identical content is recorded 
 - **No real Supabase project.** Auth, PostgREST and the `commit_schedule` RPC over HTTP are untested. RLS and privileges were tested on plain Postgres 16 with a Supabase auth shim and a model of Supabase's default privileges. That `postgres` on a real project can own a SECURITY DEFINER function that bypasses RLS is believed, not checked.
 - The sync conflict chooser and the cross-tab and cross-account flows are tested at unit level with a fake transport and stores. No browser test exercises them against a server, and none opens two real tabs.
 - **Browser coverage:** only Chromium headless. WebKit, Firefox, real phones, hardware touch dragging, screen readers and 200% zoom on a device are untested.
-- The **third round of fixes (Q1–Q6)** was verified by its repro tests and the full suite, but not reviewed again by an independent reviewer.
+- The Q1–Q6 fixes were re-reviewed (reviewer 4). The **RR4 fixes themselves have not been independently re-reviewed**; they are covered by the reviewer's failing-then-passing tests and the full suite. Only the pure decision of the RR4-3 wiring in `useDay.ts` is unit-tested.
 - **Known gaps still open:**
   - A splittable task without a chunk size still uses a 15-minute default chunk.
   - Adopting or importing a day freezes the incoming plan's blocks that start before now as history.
