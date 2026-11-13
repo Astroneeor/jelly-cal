@@ -12,7 +12,26 @@ import type { Anchor, Horizon, ScheduleDoc } from '../domain/types';
 export type StoreError =
   | { readonly kind: 'unavailable'; readonly detail: string } // private mode, blocked, quota
   | { readonly kind: 'corrupt'; readonly detail: string }
-  | { readonly kind: 'newer-schema'; readonly found: number };
+  | { readonly kind: 'newer-schema'; readonly found: number }
+  /** Compare-and-swap refused: the stored revision is not the one this write was based on (another tab saved first). */
+  | { readonly kind: 'stale'; readonly stored: number };
+
+/**
+ * Why a revision exists. Stored beside it so a reload rebuilds the same undo/redo history:
+ * `edit` a user change, `replace` a whole document from outside (import, "take theirs"), `undo` and
+ * `redo`, `tick` the clock freezing a block that started (never an undo step), `open` a new or
+ * replaced day (history before it is not undoable).
+ */
+export type RevisionKind = 'edit' | 'replace' | 'undo' | 'redo' | 'tick' | 'open';
+export interface StoredRevision { readonly doc: ScheduleDoc; readonly kind: RevisionKind | null }
+export interface CommitOptions {
+  /**
+   * The stored revision this write is based on (0: no record may exist yet). The write is refused
+   * with `stale` unless that is exactly what is stored: two tabs never overwrite each other.
+   */
+  readonly expected: number;
+  readonly kind?: RevisionKind;
+}
 
 export type Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 
@@ -21,22 +40,26 @@ export interface ScheduleStore {
   readonly durability: 'indexeddb' | 'memory-only';
   list(): Promise<Result<readonly { id: string; date: string; revision: number }[], StoreError>>;
   load(id: string): Promise<Result<ScheduleDoc | null, StoreError>>;
-  /** Writes the document and appends it to the revision log in one transaction. */
-  commit(doc: ScheduleDoc): Promise<Result<void, StoreError>>;
+  /** Compare-and-swap on `expected`, then writes the document and appends it to the revision log in one transaction. */
+  commit(doc: ScheduleDoc, options: CommitOptions): Promise<Result<void, StoreError>>;
   /**
    * Explicit, user-chosen replacement of a record that cannot be read (corrupt or from a newer
    * schema). The unreadable record is kept aside, never deleted, and `doc` is written as the next
-   * revision after whatever revision number the old record carried. Returns the revision written.
+   * revision after whatever revision number the old record carried (logged as kind `open`).
+   * Returns the revision written.
    */
   replaceUnreadable(doc: ScheduleDoc): Promise<Result<number, StoreError>>;
   /** Revision log backs undo/redo across reloads. Newest first. */
   revisions(id: string, limit: number): Promise<Result<readonly ScheduleDoc[], StoreError>>;
+  /** The revision log with each revision's kind (null for revisions written before kinds were stored). Newest first. */
+  history(id: string, limit: number): Promise<Result<readonly StoredRevision[], StoreError>>;
   /**
-   * Server revision this device last pulled or had accepted, per schedule. It is the `baseRevision`
-   * of the next push and is distinct from the local `ScheduleDoc.revision`. Null if never synced.
+   * Server revision this device last pulled or had accepted, per signed-in account and schedule.
+   * It is the `baseRevision` of the next push and is distinct from the local `ScheduleDoc.revision`.
+   * Null if this account never synced this schedule from this device: never borrowed from another account.
    */
-  getSyncBase(id: string): Promise<Result<number | null, StoreError>>;
-  setSyncBase(id: string, serverRevision: number): Promise<Result<void, StoreError>>;
+  getSyncBase(account: string, id: string): Promise<Result<number | null, StoreError>>;
+  setSyncBase(account: string, id: string, serverRevision: number): Promise<Result<void, StoreError>>;
 }
 
 export type SyncState = 'disabled' | 'signed-out' | 'idle' | 'syncing' | 'offline' | 'conflict' | 'error';
@@ -53,7 +76,7 @@ export interface SyncPort {
   state(): SyncState;
   subscribe(listener: (s: SyncState) => void): () => void;
   pull(id: string): Promise<Result<{ doc: ScheduleDoc; serverRevision: number } | null, { readonly kind: 'offline' | 'rejected'; readonly detail: string }>>;
-  /** `baseRevision` comes from `ScheduleStore.getSyncBase` (optimistic check). Never throws for network failure. */
+  /** `baseRevision` comes from `ScheduleStore.getSyncBase` for the signed-in account (optimistic check). Never throws for network failure. */
   push(doc: ScheduleDoc, baseRevision: number): Promise<PushOutcome>;
 }
 

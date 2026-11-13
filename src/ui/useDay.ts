@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScheduleStore, StoreError } from '../adapters/ports';
 import { openStore } from '../adapters/store-idb';
+import { REVISION_LOG_LIMIT } from '../adapters/store-memory';
 import type { ScheduleDoc } from '../domain/types';
 import { dayId } from '../state/day';
-import { initialState, previewOf, reduce, solveDoc } from '../state/planner';
+import { freshState, previewOf, reduce, restoreState, solveDoc } from '../state/planner';
 import type { Action, PlannerState } from '../state/planner';
 import { addDays, localDateOf, nowMinFor } from '../time/zone';
 
@@ -22,16 +23,29 @@ export const browserZone = (): string => {
 };
 const dateFromHash = (): string | null => /^#(\d{4}-\d{2}-\d{2})$/.exec(window.location.hash)?.[1] ?? null;
 
+/** Shown when a save is refused because another tab or window saved this day first. */
+export const STALE_TEXT = 'This day was changed in another tab or window, so this tab stopped saving it rather than overwrite that change. Reload the page to see the latest version.';
+
 export function useDay() {
   const [store, setStore] = useState<ScheduleStore | null>(null);
   const [storageNote, setStorageNote] = useState<string | null>(null);
   const [date, setDateState] = useState<string>(() => dateFromHash() ?? localDateOf(Date.now(), browserZone()));
   const [phase, setPhase] = useState<Phase>({ kind: 'opening' });
   const [state, setState] = useState<PlannerState | null>(null);
+  const [reloads, setReloads] = useState(0);
   // Keyed by day id: a late write for one day must never mark another day as saved, or as failed.
   const [saveError, setSaveError] = useState<{ id: string; text: string } | null>(null);
   const [savedAt, setSavedAt] = useState<{ id: string; revision: number } | null>(null);
-  const saved = useRef<{ id: string; revision: number } | null>(null);
+  /**
+   * What storage holds per day, as far as this tab knows: the base of the next compare-and-swap
+   * write of that day. It only moves on a confirmed load or write, never optimistically.
+   */
+  const stored = useRef(new Map<string, number>());
+  /** Highest revision of the open day already handed to the write queue. */
+  const queued = useRef<{ id: string; revision: number } | null>(null);
+  const writes = useRef<Promise<void>>(Promise.resolve());
+  /** Bumped whenever the open document is replaced; a load that started earlier must not land on top. */
+  const generation = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -62,30 +76,45 @@ export function useDay() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Load the day whenever storage opens or the date changes.
+  /** Make `doc` the open document, known to be stored at `storedRevision` (null: not stored yet). */
+  const show = useCallback((next: PlannerState, storedRevision: number | null) => {
+    const id = next.committed.id;
+    if (storedRevision === null) stored.current.delete(id);
+    else stored.current.set(id, storedRevision);
+    queued.current = storedRevision === null ? null : { id, revision: storedRevision };
+    setSavedAt(storedRevision === null ? null : { id, revision: storedRevision });
+    setSaveError((e) => (e?.id === id ? null : e));
+    setState(next);
+    setPhase({ kind: 'ready' });
+  }, []);
+
+  // Load the day whenever storage opens, the date changes, or a reload is asked for.
   useEffect(() => {
     if (!store) return;
-    let live = true;
+    const gen = ++generation.current;
+    const current = () => gen === generation.current;
     setPhase({ kind: 'opening' });
     setState(null);
     void (async () => {
       const id = dayId(date);
       const loaded = await store.load(id);
-      if (!live) return;
+      if (!current()) return;
       if (!loaded.ok) { setPhase({ kind: 'unreadable', error: loaded.error }); return; }
-      if (!loaded.value) { saved.current = null; setPhase({ kind: 'no-day' }); return; }
-      const log = await store.revisions(id, 50);
-      if (!live) return;
-      // Newest first in the log; the newest is the document itself. Older ones become the undo stack.
-      const history = log.ok ? log.value.filter((d) => d.revision < loaded.value!.revision).reverse() : [];
-      saved.current = { id, revision: loaded.value.revision };
-      setSavedAt({ id, revision: loaded.value.revision });
-      setState(initialState(loaded.value, nowMinFor(loaded.value.horizon, Date.now()), history));
-      setPhase({ kind: 'ready' });
+      if (!loaded.value) { stored.current.delete(id); queued.current = null; setPhase({ kind: 'no-day' }); return; }
+      const log = await store.history(id, REVISION_LOG_LIMIT);
+      if (!current()) return;
+      // Newest first in the log; the newest is the document itself. Older ones, with the kind each was
+      // saved as, rebuild the same undo and redo history this day had before the reload.
+      const head = loaded.value;
+      const entries = log.ok ? log.value : [];
+      const older = entries.filter((e) => e.doc.revision < head.revision).reverse();
+      const headKind = entries.find((e) => e.doc.revision === head.revision)?.kind ?? null;
+      show(restoreState(head, nowMinFor(head.horizon, Date.now()), older, headKind), head.revision);
     })();
-    return () => { live = false; };
-  }, [store, date]);
+    return () => { if (current()) generation.current++; };
+  }, [store, date, reloads, show]);
 
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   const dispatch = useCallback((action: Action) => setState((s) => (s ? reduce(s, action) : s)), []);
 
   // The now boundary moves on its own. Checked often, but the state only changes when the minute does.
@@ -98,27 +127,35 @@ export function useDay() {
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
   }, [horizon, dispatch]);
 
-  // Local first: every new revision is written here, before any sync is attempted.
-  const committed = state?.committed;
+  // Local first: every new revision is written here, in order, before any sync is attempted. Each
+  // write is a compare-and-swap on the revision this tab last saw stored, so a second tab with the
+  // same day open is refused (and told) instead of overwriting what the first one saved.
+  const journal = state?.journal;
   useEffect(() => {
-    if (!store || !committed) return;
-    if (saved.current && saved.current.id === committed.id && saved.current.revision >= committed.revision) return;
-    saved.current = { id: committed.id, revision: committed.revision };
-    void store.commit(committed).then((r) => {
-      if (r.ok) {
-        setSaveError((e) => (e?.id === committed.id ? null : e));
-        setSavedAt((p) => (p && p.id === committed.id && p.revision >= committed.revision ? p : { id: committed.id, revision: committed.revision }));
-      } else setSaveError({ id: committed.id, text: r.error.kind === 'unavailable' ? r.error.detail : 'This change could not be written to storage.' });
-    });
-  }, [store, committed]);
+    if (!store || !journal) return;
+    for (const entry of journal) {
+      const doc = entry.doc;
+      const q = queued.current;
+      if (q && q.id === doc.id && q.revision >= doc.revision) continue;
+      queued.current = { id: doc.id, revision: doc.revision };
+      writes.current = writes.current.then(async () => {
+        const r = await store.commit(doc, { expected: stored.current.get(doc.id) ?? 0, kind: entry.kind });
+        if (r.ok) {
+          stored.current.set(doc.id, doc.revision);
+          setSaveError((e) => (e?.id === doc.id ? null : e));
+          setSavedAt((p) => (p && p.id === doc.id && p.revision >= doc.revision ? p : { id: doc.id, revision: doc.revision }));
+        } else {
+          setSaveError({ id: doc.id, text: r.error.kind === 'stale' ? STALE_TEXT : r.error.kind === 'unavailable' ? r.error.detail : 'This change could not be written to storage.' });
+        }
+      });
+    }
+  }, [store, journal]);
 
-  /** Start a day from a fresh document (template or import into an empty date). */
+  /** Start a day from a fresh document (a template, on a date with nothing stored). */
   const open = useCallback((doc: ScheduleDoc) => {
-    saved.current = null;
-    setSavedAt(null);
-    setState(initialState(doc, nowMinFor(doc.horizon, Date.now())));
-    setPhase({ kind: 'ready' });
-  }, []);
+    generation.current++;
+    show(freshState(doc, nowMinFor(doc.horizon, Date.now())), null);
+  }, [show]);
 
   const shown = useMemo(() => (state ? solveDoc(state.draft?.doc ?? state.committed, state.nowMin) : null), [state]);
   const preview = useMemo(() => (state ? previewOf(state) : null), [state]);
@@ -126,23 +163,23 @@ export function useDay() {
   /**
    * Replace a day this browser cannot read, at the user's explicit request (an import from the
    * "could not be read" screen). The unreadable record is kept aside by the store, not deleted.
+   * The day is shown only if it is still the one open when the write finishes.
    */
   const replaceUnreadable = useCallback(async (doc: ScheduleDoc): Promise<boolean> => {
     if (!store) return false;
     const w = await store.replaceUnreadable(doc);
     if (!w.ok) return false;
+    if (dayId(live.current.date) !== doc.id) return true;
+    generation.current++;
     const written = { ...doc, revision: w.value };
-    saved.current = { id: written.id, revision: written.revision };
-    setSavedAt({ id: written.id, revision: written.revision });
-    setState(initialState(written, nowMinFor(written.horizon, Date.now())));
-    setPhase({ kind: 'ready' });
+    show(restoreState(written, nowMinFor(written.horizon, Date.now()), []), written.revision);
     return true;
-  }, [store]);
+  }, [store, show]);
 
   const currentId = state?.committed.id ?? null;
   const savedRevision = savedAt && savedAt.id === currentId ? savedAt.revision : 0;
   return {
-    store, storageNote, phase, date, setDate, state, dispatch, open, replaceUnreadable, shown, preview, savedRevision,
+    store, storageNote, phase, date, setDate, state, dispatch, open, reload, replaceUnreadable, shown, preview, savedRevision,
     saveError: saveError && saveError.id === currentId ? saveError.text : null,
     durability: store?.durability ?? null,
     shiftDate: (days: number) => setDate(addDays(date, days)),

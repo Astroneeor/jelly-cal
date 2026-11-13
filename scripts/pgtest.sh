@@ -52,8 +52,12 @@ psql_file() { docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -q -U postgres < "$
 psql_sql()  { docker exec -i "$NAME" psql -v ON_ERROR_STOP=1 -q -tA -U postgres -c "$1"; }
 
 echo "== shim";      psql_file "$TESTS/00_supabase_shim.sql"
+# What a real Supabase project has before any migration: default privileges granting ALL on new
+# public tables and functions to anon and authenticated. The migration must hold up against them.
+echo "== supabase default privileges"; psql_file "$TESTS/review-00-supabase-default-privileges.sql"
 echo "== migration"; psql_file "$MIG"
 echo "== rls tests"; psql_file "$TESTS/10_rls.sql"
+echo "== privilege review tests"; psql_file "$TESTS/review-10-privileges.sql"
 echo "== rollback";  psql_file "$DOWN"
 
 left=$(psql_sql "select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname in ('profiles','schedules','anchors','tasks','task_allocations','schedule_revisions')) + (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'commit_schedule')")

@@ -3,7 +3,10 @@ import { checkScheduleInvariants } from '../../src/domain/invariants';
 import type { ScheduleDoc } from '../../src/domain/types';
 import { input as fixtureInput } from '../../src/fixtures/studyGymDay';
 import { newDay, TEMPLATES } from '../../src/state/day';
-import { edits, initialState, inputOf, nextId, previewOf, reduce, settle, solveDoc } from '../../src/state/planner';
+import { edits, freshState, historyProblems, initialState, inputOf, nextId, previewOf, reduce, restoreState, settle, solveDoc, stacksFromLog } from '../../src/state/planner';
+import type { Action, JournalEntry } from '../../src/state/planner';
+import type { FlexTask } from '../../src/domain/types';
+import { createMemoryStore } from '../../src/adapters/store-memory';
 import type { PlannerState } from '../../src/state/planner';
 
 const { nowMin: _n, ...horizon } = fixtureInput.horizon;
@@ -296,5 +299,194 @@ describe('adopting a document and making days', () => {
   });
   it('nextId is the lowest free number', () => {
     expect(nextId('a', ['a-1', 'a-3'])).toBe('a-2');
+  });
+});
+
+// ---- QA 04 fixes: history is never rewritten by undo/redo, and undo survives a reload exactly ----
+
+const pastOf = (d: ScheduleDoc) => d.allocations.filter((a) => a.state !== 'planned');
+const flex = (id: string, len: number): FlexTask => ({ id, title: id, targetMin: len, minMin: len, maxMin: len, priority: 1, weight: 1, splittable: false, placement: { kind: 'auto' } });
+const bareDoc = (tasks: FlexTask[]): ScheduleDoc => ({ ...fixtureDoc, breakFloorMin: 0, anchors: [], tasks, allocations: [] });
+const applyEdit = (s: PlannerState, edit: (d: ScheduleDoc) => ScheduleDoc, label = 'edit') => {
+  const n = reduce(s, { type: 'propose', label, subjectId: null, edit });
+  return n.draft ? reduce(n, { type: 'keep' }) : n;
+};
+
+describe('undo/redo keep every block of real history (R1, R2, R3)', () => {
+  it('undo of "clear block" brings the cleared block back under a fresh id when its derived id is taken by later history', () => {
+    let s = initialState(bareDoc([flex('t-x', 60)]), 0);
+    s = reduce(s, { type: 'tick', nowMin: 10 });
+    s = reduce(s, { type: 'tick', nowMin: 100 });
+    s = applyEdit(s, edits.clearBlock('al-x'));
+    s = reduce(s, { type: 'tick', nowMin: 110 });
+    const real = pastOf(s.committed);
+    s = reduce(s, { type: 'undo' });
+    expect(pastOf(s.committed)).toEqual(expect.arrayContaining([...real, { id: 'al-x@0', taskId: 't-x', startMin: 0, endMin: 60, state: 'frozen' }]));
+    expect(historyProblems(s.committed)).toEqual([]);
+    // Redo clears exactly the block the edit cleared, never the one that happened later.
+    s = reduce(s, { type: 'redo' });
+    expect(pastOf(s.committed)).toEqual(real);
+    expect(historyProblems(s.committed)).toEqual([]);
+  });
+
+  it('a cleared block does not come back over minutes that have real history since, and the notice says so', () => {
+    let s = initialState(bareDoc([flex('t-x', 60), flex('t-y', 60)]), 0);
+    s = reduce(s, { type: 'tick', nowMin: 10 }); // x frozen 0..60
+    s = applyEdit(s, edits.clearBlock('al-x')); // y is re-planned into 10.. and starts
+    s = reduce(s, { type: 'tick', nowMin: 20 });
+    const real = pastOf(s.committed);
+    expect(real.some((a) => a.startMin < 60)).toBe(true);
+    s = reduce(s, { type: 'undo' });
+    expect(pastOf(s.committed)).toEqual(expect.arrayContaining(real));
+    expect(historyProblems(s.committed)).toEqual([]);
+    expect(s.notice!.text).toContain('could not come back');
+  });
+
+  it('undo of "add task" after its block started keeps the block and the task as a record that gets no more time', () => {
+    let s = initialState(bareDoc([flex('t-a', 60)]), 0);
+    s = applyEdit(s, edits.putTask({ ...flex('t-b', 90), title: 'Essay', minMin: 30, maxMin: 120 }));
+    s = reduce(s, { type: 'tick', nowMin: 70 });
+    const started = pastOf(s.committed).find((a) => a.taskId === 't-b')!;
+    s = reduce(s, { type: 'undo' });
+    expect(pastOf(s.committed)).toContainEqual(started);
+    const record = s.committed.tasks.find((t) => t.id === 't-b')!;
+    expect(record).toMatchObject({ title: 'Essay', minMin: started.endMin - started.startMin, maxMin: started.endMin - started.startMin });
+    expect(s.committed.allocations.filter((a) => a.taskId === 't-b' && a.state === 'planned')).toEqual([]);
+    expect(s.notice!.text).toContain('“Essay” stays as history');
+    expect(historyProblems(s.committed)).toEqual([]);
+    expect(safe(s.committed, 70)).toEqual([]);
+    // Redo brings the real task back (no record left behind).
+    s = reduce(s, { type: 'redo' });
+    expect(s.committed.tasks.find((t) => t.id === 't-b')).toMatchObject({ maxMin: 120 });
+    expect(pastOf(s.committed)).toContainEqual(started);
+  });
+
+  it('settle never drops history of a task that is gone; only removeTask (explicit) deletes it', () => {
+    const d: ScheduleDoc = { ...bareDoc([flex('t-a', 30)]), allocations: [{ id: 'al-gone', taskId: 't-gone', startMin: 0, endMin: 20, state: 'completed' }] };
+    const settled = settle(d, 40);
+    expect(pastOf(settled)).toContainEqual(d.allocations[0]);
+    expect(historyProblems(settled)).toEqual([]);
+    expect(pastOf(edits.removeTask('t-gone')(settled)).some((a) => a.taskId === 't-gone')).toBe(false);
+  });
+
+  it('undo of an import restores the day you had exactly; redo restores the imported day with its own history', () => {
+    let s = reduce(start(80), { type: 'tick', nowMin: 400 });
+    const mine = pastOf(s.committed);
+    const imported: ScheduleDoc = { ...fixtureDoc, revision: 9, allocations: [{ id: 'al-pages', taskId: 't-pages', startMin: 15, endMin: 60, state: 'completed' }, { id: 'al-reading', taskId: 't-reading', startMin: 220, endMin: 280, state: 'completed' }] };
+    s = reduce(s, { type: 'adopt', doc: imported, text: 'Imported' });
+    const theirs = pastOf(s.committed);
+    s = reduce(s, { type: 'undo' });
+    expect(pastOf(s.committed)).toEqual(mine);
+    s = reduce(s, { type: 'redo' });
+    expect(pastOf(s.committed)).toEqual(theirs);
+    expect(historyProblems(s.committed)).toEqual([]);
+  });
+
+  it('"take theirs" (adopt) undone later keeps the blocks of my own plan that started since', () => {
+    let s = start(80);
+    const other: ScheduleDoc = { ...fixtureDoc, tasks: fixtureDoc.tasks.slice(0, 1), allocations: [] };
+    s = reduce(s, { type: 'adopt', doc: other, text: 'Took theirs' });
+    s = reduce(s, { type: 'tick', nowMin: 200 });
+    s = reduce(s, { type: 'undo' });
+    expect(s.committed.tasks).toEqual(fixtureDoc.tasks);
+    expect(historyProblems(s.committed)).toEqual([]);
+    expect(safe(s.committed, 200)).toEqual([]);
+  });
+
+  it('random sequences of edits, ticks, undo, redo and imports never create overlapping, duplicate or orphaned history; the clock only ever adds history', () => {
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    for (let run = 0; run < 30; run++) {
+      let s = start(60);
+      let now = 60;
+      for (let step = 0; step < 25; step++) {
+        const pick = rnd(9);
+        let a: Action;
+        const frozen = pastOf(s.committed);
+        if (pick === 0) a = { type: 'tick', nowMin: (now = Math.min(960, now + 10 + rnd(60))) };
+        else if (pick === 1) a = { type: 'undo' };
+        else if (pick === 2) a = { type: 'redo' };
+        else if (pick === 3) a = { type: 'propose', label: 'gym', subjectId: 'a-gym', edit: edits.moveAnchor('a-gym', 480 + 5 * rnd(60)) };
+        else if (pick === 4 && frozen.length > 0) a = { type: 'propose', label: 'clear', subjectId: null, edit: edits.clearBlock(frozen[rnd(frozen.length)]!.id) };
+        else if (pick === 5 && frozen.length > 0) a = { type: 'propose', label: 'done', subjectId: null, edit: edits.markDone(frozen[rnd(frozen.length)]!.id) };
+        else if (pick === 6) a = { type: 'propose', label: 'add', subjectId: null, edit: edits.putTask({ ...flex(`t-n${step}`, 30), minMin: 15, maxMin: 45 }) };
+        else if (pick === 7) a = { type: 'adopt', doc: { ...fixtureDoc, anchors: fixtureDoc.anchors.slice(rnd(3)) }, text: 'import' };
+        else a = { type: 'propose', label: 'mode', subjectId: null, edit: edits.setMode(rnd(2) ? 'target' : 'proportional') };
+        const before = s;
+        s = reduce(s, a);
+        if (s.draft) s = reduce(s, s.draft && collision(s) ? { type: 'cancel' } : { type: 'keep' });
+        expect(historyProblems(s.committed)).toEqual([]);
+        if (a.type === 'tick') {
+          // The clock only ever adds history.
+          for (const b of pastOf(before.committed)) expect(s.committed.allocations).toContainEqual(b);
+        }
+      }
+    }
+  });
+});
+
+const collision = (s: PlannerState) => previewOf(s)!.after.result.status !== 'ok';
+
+describe('undo history survives a reload exactly (R4)', () => {
+  /** What useDay does: write each journal entry with its kind; on load rebuild from the stored log. */
+  async function persistAndReload(states: PlannerState[], now: number) {
+    const store = createMemoryStore();
+    let stored = 0;
+    const seen = new Set<number>();
+    for (const st of states) for (const e of st.journal as JournalEntry[]) {
+      if (seen.has(e.doc.revision)) continue;
+      seen.add(e.doc.revision);
+      const r = await store.commit(e.doc, { expected: stored, kind: e.kind });
+      if (!r.ok) throw new Error(JSON.stringify(r.error));
+      stored = e.doc.revision;
+    }
+    const head = await store.load(fixtureDoc.id);
+    const log = await store.history(fixtureDoc.id, 50);
+    if (!head.ok || !head.value || !log.ok) throw new Error('store');
+    const older = log.value.filter((e) => e.doc.revision < head.value!.revision).reverse();
+    return restoreState(head.value, now, older, log.value[0]!.kind);
+  }
+
+  it('after edit, undo and a tick, a reload has the same undo and redo stacks as the session that wrote them', async () => {
+    const states: PlannerState[] = [];
+    let s = freshState(fixtureDoc, 80); states.push(s);
+    s = reduce(moveGym(s, 570), { type: 'keep' }); states.push(s);
+    s = reduce(moveGym(s, 540), { type: 'keep' }); states.push(s);
+    s = reduce(s, { type: 'undo' }); states.push(s);
+    s = reduce(s, { type: 'tick', nowMin: 95 }); states.push(s);
+    expect(s.undo).toHaveLength(1);
+    expect(s.redo).toHaveLength(1);
+    const reloaded = await persistAndReload(states, 95);
+    expect(reloaded.undo.map((u) => [u.before.revision, u.after.revision, u.kind])).toEqual(s.undo.map((u) => [u.before.revision, u.after.revision, u.kind]));
+    expect(reloaded.redo.map((u) => [u.before.revision, u.after.revision, u.kind])).toEqual(s.redo.map((u) => [u.before.revision, u.after.revision, u.kind]));
+    // And they do the same thing.
+    expect(gym(reduce(reloaded, { type: 'undo' }).committed).startMin).toBe(gym(reduce(s, { type: 'undo' }).committed).startMin);
+    expect(gym(reduce(reloaded, { type: 'redo' }).committed).startMin).toBe(540);
+    // Undoing the only remaining step and then once more: before the reload this is a no-op, and after it too.
+    const back = reduce(reloaded, { type: 'undo' });
+    expect(gym(back.committed).startMin).toBe(600);
+    expect(reduce(back, { type: 'undo' })).toBe(back);
+  });
+
+  it('an undone import is still a whole-document step after a reload', async () => {
+    const states: PlannerState[] = [];
+    let s = freshState(fixtureDoc, 80); states.push(s);
+    s = reduce(s, { type: 'adopt', doc: { ...fixtureDoc, anchors: [] }, text: 'Imported' }); states.push(s);
+    const reloaded = await persistAndReload(states, 80);
+    expect(reloaded.undo.map((u) => u.kind)).toEqual(['replace']);
+    expect(reduce(reloaded, { type: 'undo' }).committed.anchors).toHaveLength(4);
+  });
+
+  it('stacksFromLog: a kind-less log treats revisions that only freeze blocks as the clock', () => {
+    let s = start(80);
+    const r1 = s.committed;
+    s = reduce(moveGym(s, 570), { type: 'keep' });
+    const r2 = s.committed;
+    s = reduce(s, { type: 'tick', nowMin: 95 });
+    const r3 = s.committed;
+    expect(stacksFromLog([r1, r2, r3].map((doc) => ({ doc, kind: null }))).undo.map((u) => u.after.revision)).toEqual([2]);
+    // A kind-less clear (removes history) is an edit, not the clock.
+    const r4 = { ...r3, revision: 4, allocations: r3.allocations.filter((a) => a.state === 'planned') };
+    expect(stacksFromLog([r1, r2, r3, r4].map((doc) => ({ doc, kind: null }))).undo).toHaveLength(2);
   });
 });

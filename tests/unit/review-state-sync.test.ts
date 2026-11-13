@@ -42,11 +42,12 @@ function server() {
   return { rows, transport };
 }
 
-/** useSync.push, minus React. */
+/** useSync.push, minus React. [coder fix R6: sync bases are now read and written per signed-in account, as useSync/pushDay do.] */
 async function push(store: ScheduleStore, sync: ReturnType<typeof createSync>, doc: ScheduleDoc) {
-  const base = await store.getSyncBase(doc.id);
+  const account = sync.account()!;
+  const base = await store.getSyncBase(account, doc.id);
   const r = await sync.push(doc, base.ok && base.value !== null ? base.value : 0);
-  if (r.kind === 'accepted') await store.setSyncBase(doc.id, r.revision);
+  if (r.kind === 'accepted') await store.setSyncBase(account, doc.id, r.revision);
   return r;
 }
 

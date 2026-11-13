@@ -351,7 +351,9 @@ begin
   reset role;
 end $$;
 
--- 11. Table CHECK constraints hold even for direct inserts.
+-- 11. Table CHECK constraints hold even for direct inserts. The owner cannot insert directly at all
+-- (commit_schedule is the only write path), so the constraints are exercised as the table owner,
+-- for A (owner_id defaults to auth.uid()).
 do $$
 declare
   a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -359,6 +361,13 @@ declare
 begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', a::text, true);
+  state := null;
+  begin insert into public.anchors (schedule_id, id, title, start_min, end_min, source) values ('sched-1', 'ok', 'x', 1, 5, 'manual'); exception when others then state := sqlstate; end;
+  perform jt_test.ok(state = '42501', 'owner cannot insert child rows directly (got ' || coalesce(state, 'no error') || ')');
+  state := null;
+  begin update public.schedules set doc = doc where id = 'sched-1'; exception when others then state := sqlstate; end;
+  perform jt_test.ok(state = '42501', 'owner cannot update schedules directly (got ' || coalesce(state, 'no error') || ')');
+  reset role;
   state := null;
   begin insert into public.anchors (schedule_id, id, title, start_min, end_min, source) values ('sched-1', 'bad', 'x', 50, 50, 'manual'); exception when others then state := sqlstate; end;
   perform jt_test.ok(state = '23514', 'direct anchor insert with start_min >= end_min violates CHECK (got ' || coalesce(state, 'no error') || ')');
@@ -395,7 +404,6 @@ begin
     values ('bad', 1, '2026-11-12', 'UTC', '2026-11-12T00:00:00Z', '2026-11-12T10:00:00Z', 2161, 'target', 0, '{}');
   exception when others then state := sqlstate; end;
   perform jt_test.ok(state = '23514', 'length_min 2161 violates CHECK');
-  reset role;
 end $$;
 
 -- 12. Row level security is enabled and forced on all six tables.
@@ -413,7 +421,38 @@ begin
   perform jt_test.ok(not exists (select 1 from pg_policies where schemaname = 'public' and roles <> '{authenticated}'), 'every policy is for authenticated only');
   perform jt_test.ok(not has_function_privilege('anon', 'public.commit_schedule(text, integer, jsonb)', 'execute'), 'anon cannot execute commit_schedule (catalog)');
   perform jt_test.ok(has_function_privilege('authenticated', 'public.commit_schedule(text, integer, jsonb)', 'execute'), 'authenticated can execute commit_schedule');
-  perform jt_test.ok((select prosecdef from pg_proc where proname = 'commit_schedule') is false, 'commit_schedule is security invoker');
+  -- commit_schedule is SECURITY DEFINER (the caller has no write privilege); it must pin an empty search_path.
+  perform jt_test.ok((select prosecdef from pg_proc where proname = 'commit_schedule') is true, 'commit_schedule is security definer');
+  perform jt_test.ok((select proconfig from pg_proc where proname = 'commit_schedule') = array['search_path=""'], 'commit_schedule pins an empty search_path');
+  perform jt_test.ok(not has_function_privilege('public', 'public.commit_schedule(text, integer, jsonb)', 'execute'), 'PUBLIC cannot execute commit_schedule');
+  -- authenticated holds exactly: profiles s/i/u/d; everything else select only. Nothing else, ever.
+  foreach t in array array['profiles','schedules','anchors','tasks','task_allocations','schedule_revisions'] loop
+    perform jt_test.ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t);
+    perform jt_test.ok(not has_table_privilege('authenticated', 'public.' || t, 'truncate'), 'authenticated has no TRUNCATE on ' || t);
+    perform jt_test.ok(not has_table_privilege('authenticated', 'public.' || t, 'references'), 'authenticated has no REFERENCES on ' || t);
+    perform jt_test.ok(not has_table_privilege('authenticated', 'public.' || t, 'trigger'), 'authenticated has no TRIGGER on ' || t);
+    perform jt_test.ok(has_table_privilege('authenticated', 'public.' || t, 'insert') = (t = 'profiles'), 'authenticated insert on ' || t || ' only for profiles');
+    perform jt_test.ok(has_table_privilege('authenticated', 'public.' || t, 'update') = (t = 'profiles'), 'authenticated update on ' || t || ' only for profiles');
+    perform jt_test.ok(has_table_privilege('authenticated', 'public.' || t, 'delete') = (t = 'profiles'), 'authenticated delete on ' || t || ' only for profiles');
+  end loop;
+end $$;
+
+-- 13. A revision-log row that already holds the next number (written out of band) does not wedge
+-- the day: commit_schedule skips past it and still answers with a status.
+do $$
+declare
+  a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+  r jsonb; cur integer;
+begin
+  select revision into cur from public.schedules where owner_id = a and id = 'sched-1';
+  insert into public.schedule_revisions (owner_id, schedule_id, revision, doc) values (a, 'sched-1', cur + 1, '{}');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', a::text, true);
+  r := public.commit_schedule('sched-1', cur, jt_test.doc('sched-1', 2, 'target', 'A3'));
+  perform jt_test.ok(r->>'status' = 'accepted' and (r->>'revision')::int = cur + 2, 'commit skips a taken revision number: ' || r::text);
+  r := public.commit_schedule('sched-1', cur, jt_test.doc('sched-1', 2, 'target', 'STALE'));
+  perform jt_test.ok(r->>'status' = 'conflict' and (r->>'revision')::int = cur + 2, 'the old base now conflicts: ' || r::text);
+  reset role;
 end $$;
 
 select 'SQL ASSERTIONS PASSED: ' || current_setting('jt.n') as result;

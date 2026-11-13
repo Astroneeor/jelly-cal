@@ -1,4 +1,4 @@
--- Independent review (gate 4). NOT run by scripts/pgtest.sh; does not edit any shipped file.
+-- Independent review (gate 4). [Now run by scripts/pgtest.sh after 10_rls.sql.]
 -- How to run (one throwaway container, nothing published; do not run while pgtest.sh is running,
 -- because pgtest.sh force-removes any container named jelly-timeline-pgtest):
 --   docker run -d --pull never --name jt-review-pg --tmpfs /var/lib/postgresql/data \
@@ -79,7 +79,21 @@ select public.commit_schedule('day-2026-11-12', 0, jsonb_build_object(
     'schemaVersion', 1, 'id', 'day-2026-11-12', 'revision', 1,
     'horizon', jsonb_build_object('date','2026-11-12','zone','UTC','startInstant','2026-11-12T00:00:00Z','endInstant','2026-11-13T00:00:00Z','lengthMin',1440),
     'mode','target','breakFloorMin',0,'anchors','[]'::jsonb,'tasks','[]'::jsonb,'allocations','[]'::jsonb));
-insert into public.schedule_revisions (schedule_id, revision, doc) values ('day-2026-11-12', 2, '{}'::jsonb);
+-- [coder fix P1/P2: owners no longer hold INSERT on schedule_revisions (commit_schedule, SECURITY DEFINER, is the
+--  only writer). If the owner's insert is refused (42501), the same forged row is planted as the table owner, so the
+--  assertion below about commit_schedule's handling still runs. Any other outcome fails.]
+do $$
+declare state text := null;
+begin
+  begin insert into public.schedule_revisions (schedule_id, revision, doc) values ('day-2026-11-12', 2, '{}'::jsonb);
+  exception when others then state := sqlstate; end;
+  perform jt_review.ok(state is null or state = '42501', 'forging a revision row failed oddly: ' || coalesce(state, ''));
+  perform set_config('jt_review.planted', case when state is null then 'owner' else 'refused' end, true);
+end $$;
+reset role;
+insert into public.schedule_revisions (owner_id, schedule_id, revision, doc)
+select 'aaaaaaaa-0000-0000-0000-00000000000a', 'day-2026-11-12', 2, '{}'::jsonb where current_setting('jt_review.planted') = 'refused';
+set local role authenticated;
 do $$
 declare state text := null; r jsonb;
 begin

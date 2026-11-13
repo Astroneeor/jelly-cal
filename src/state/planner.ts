@@ -6,9 +6,14 @@
 import { diff } from '../domain/diff';
 import { durationText, solve } from '../domain/solve';
 import type { Allocation, Anchor, FlexTask, Minutes, ScheduleDelta, ScheduleDoc, SolveInput, SolveMode, SolveResult } from '../domain/types';
+import type { RevisionKind } from '../adapters/ports';
+
+export type { RevisionKind };
 
 export const SNAP_MIN = 5;
 export const UNDO_LIMIT = 50;
+/** Committed revisions kept in state until the shell has written them out (normally one at a time). */
+export const JOURNAL_LIMIT = 20;
 
 export interface Solved { readonly input: SolveInput; readonly result: SolveResult }
 export interface DraftStep { readonly label: string; readonly subjectId: string | null }
@@ -22,13 +27,24 @@ export interface Draft {
   readonly steps: readonly DraftStep[];
 }
 export interface Notice { readonly tone: 'done' | 'refused'; readonly text: string; readonly canUndo: boolean }
+/**
+ * One undoable change, as the pair of committed documents around it. `edit`: the user changed
+ * something inside the day, so undo restores `before`'s content but keeps every block of history
+ * recorded since. `replace`: a whole document arrived from outside (import, "take theirs"), so undo
+ * restores `before` exactly, with its own history only.
+ */
+export interface UndoStep { readonly before: ScheduleDoc; readonly after: ScheduleDoc; readonly kind: 'edit' | 'replace' }
+/** A committed revision and why it exists. Persisted beside each revision so a reload rebuilds the same undo history. */
+export interface JournalEntry { readonly doc: ScheduleDoc; readonly kind: RevisionKind }
 export interface PlannerState {
   readonly committed: ScheduleDoc;
   readonly draft: Draft | null;
-  readonly undo: readonly ScheduleDoc[];
-  readonly redo: readonly ScheduleDoc[];
+  readonly undo: readonly UndoStep[];
+  readonly redo: readonly UndoStep[];
   readonly nowMin: Minutes | null;
   readonly notice: Notice | null;
+  /** Committed revisions made in this session, oldest first, newest last (bounded). The shell writes them out in order. */
+  readonly journal: readonly JournalEntry[];
 }
 
 export type Edit = (doc: ScheduleDoc) => ScheduleDoc;
@@ -60,20 +76,160 @@ export function solveDoc(doc: ScheduleDoc, nowMin: Minutes | null): Solved {
   return { input, result: solve(input) };
 }
 
+// ---- history: blocks that have started or been marked -------------------------------------
+
+const isPast = (a: Allocation) => a.state !== 'planned';
+const pastOf = (d: ScheduleDoc) => d.allocations.filter(isPast);
+/** What a block of history is: which task, and which minutes. Ids are derived by the solver and can be reused, so they are not identity. */
+const blockKey = (a: Allocation) => `${a.taskId}|${a.startMin}|${a.endMin}`;
+const overlaps = (a: Allocation, b: Allocation) => a.startMin < b.endMin && b.startMin < a.endMin;
+
+/**
+ * Problems with a document's recorded history that no edit, undo or redo may ever create:
+ * two blocks of history on the same minutes, two allocations with one id, or history naming a
+ * task the document does not have (which would make the stored day unreadable).
+ */
+export function historyProblems(doc: ScheduleDoc): string[] {
+  const out: string[] = [];
+  const past = pastOf(doc);
+  past.forEach((a, i) => past.slice(i + 1).forEach((b) => { if (overlaps(a, b)) out.push(`history-overlap ${a.id}/${b.id}`); }));
+  const ids = new Set<string>();
+  for (const a of doc.allocations) { if (ids.has(a.id)) out.push(`duplicate-allocation-id ${a.id}`); ids.add(a.id); }
+  const tasks = new Set(doc.tasks.map((t) => t.id));
+  for (const a of past) if (!tasks.has(a.taskId)) out.push(`history-unknown-task ${a.id} -> ${a.taskId}`);
+  return out;
+}
+
+/**
+ * History is never dropped because its task is gone (an undo of "add task" after its block
+ * started, for instance). The task stays as a record of what happened: same title, sized to
+ * exactly the time already spent so nothing more is planned for it. Only `edits.removeTask`, an
+ * explicit request, deletes a task's history.
+ */
+function keepHistoryTasks(doc: ScheduleDoc, known: readonly FlexTask[]): { doc: ScheduleDoc; kept: string[] } {
+  const have = new Set(doc.tasks.map((t) => t.id));
+  const spent = new Map<string, number>();
+  for (const a of pastOf(doc)) if (!have.has(a.taskId)) spent.set(a.taskId, (spent.get(a.taskId) ?? 0) + (a.endMin - a.startMin));
+  if (spent.size === 0) return { doc, kept: [] };
+  const records: FlexTask[] = [...spent].map(([id, min]) => {
+    const was = known.find((t) => t.id === id);
+    return { id, title: was?.title ?? id.slice(0, 120), targetMin: min, minMin: min, maxMin: min, priority: was?.priority ?? 9, weight: was?.weight ?? 0, splittable: was?.splittable ?? false, placement: { kind: 'auto' } };
+  });
+  return { doc: { ...doc, tasks: [...doc.tasks, ...records] }, kept: records.map((t) => t.title) };
+}
+
 /**
  * Bring a document up to `nowMin`: a planned block that has started is frozen where it was planned
  * (so the past is never re-planned), then the rest of the day is solved again. Idempotent.
+ * Planned blocks of tasks that no longer exist are dropped; history never is.
  */
 export function settle(doc: ScheduleDoc, nowMin: Minutes | null): ScheduleDoc {
   const known = new Set(doc.tasks.map((t) => t.id));
-  const kept = doc.allocations.filter((a) => known.has(a.taskId));
+  const kept = doc.allocations.filter((a) => isPast(a) || known.has(a.taskId));
   const frozen: Allocation[] = kept.map((a) => (a.state === 'planned' && nowMin !== null && a.startMin < nowMin ? { ...a, state: 'frozen' } : a));
-  const next = { ...doc, allocations: frozen };
+  const next = keepHistoryTasks({ ...doc, allocations: frozen }, []).doc;
   return { ...next, allocations: solveDoc(next, nowMin).result.allocations };
 }
 
+/**
+ * Apply one undoable step to the current document, going from `from` to `to`.
+ * Content (anchors, tasks, settings) becomes `to`'s. History starts from what is recorded NOW, so
+ * every block that started since stays where it happened, and only the step's own explicit history
+ * edits are reversed or replayed, matched by task and minutes (never by derived id):
+ *  - a block `to` records and `from` does not was cleared by the step (undo) and comes back, unless
+ *    something real has happened on those minutes since;
+ *  - with `removeCleared` (redo), a block `from` records and `to` does not is removed again;
+ *  - a block both record with a different state (marked done) takes `to`'s state.
+ * Blocks frozen by the clock are never removed, in either direction.
+ */
+function applyStep(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc, removeCleared: boolean): { doc: ScheduleDoc; notes: string[] } {
+  const fromPast = new Map(pastOf(from).map((a) => [blockKey(a), a]));
+  const toPast = new Map(pastOf(to).map((a) => [blockKey(a), a]));
+  const past: Allocation[] = [];
+  for (const a of pastOf(current)) {
+    const k = blockKey(a);
+    const f = fromPast.get(k);
+    const t = toPast.get(k);
+    if (removeCleared && f && !t) continue;
+    past.push(f && t && f.state !== t.state ? { ...a, state: t.state } : a);
+  }
+  const notes: string[] = [];
+  const have = new Set(past.map(blockKey));
+  for (const [k, a] of toPast) {
+    if (fromPast.has(k) || have.has(k)) continue;
+    if (past.some((b) => overlaps(a, b))) { notes.push('A cleared block could not come back: something else has been recorded on those minutes since.'); continue; }
+    let id = a.id;
+    for (let n = 2; past.some((b) => b.id === id); n++) id = `${a.id}@${a.startMin}${n > 2 ? `~${n}` : ''}`;
+    past.push({ ...a, id });
+  }
+  // Planned blocks are re-derived from now; `to`'s old plan for minutes now past is not history.
+  const kept = keepHistoryTasks({ ...to, allocations: past }, [...current.tasks, ...from.tasks]);
+  for (const title of kept.kept) notes.push(`“${title}” stays as history: its block had already started.`);
+  return { doc: kept.doc, notes };
+}
+
+function replay(step: UndoStep, current: ScheduleDoc, direction: 'undo' | 'redo', nowMin: Minutes | null): { doc: ScheduleDoc; notes: string[] } {
+  const target = direction === 'undo' ? step.before : step.after;
+  if (step.kind === 'replace') return { doc: settle(target, nowMin), notes: [] };
+  const r = direction === 'undo' ? applyStep(current, step.after, step.before, false) : applyStep(current, step.before, step.after, true);
+  return { doc: settle(r.doc, nowMin), notes: r.notes };
+}
+
+/** Same user-authored content: everything except planned blocks, which the solver derives. */
+function sameContent(a: ScheduleDoc, b: ScheduleDoc): boolean {
+  const key = (d: ScheduleDoc) => JSON.stringify([d.horizon, d.mode, d.breakFloorMin, d.anchors, d.tasks, d.allocations.filter((x) => x.state !== 'planned')]);
+  return key(a) === key(b);
+}
+const settingsKey = (d: ScheduleDoc) => JSON.stringify([d.horizon, d.mode, d.breakFloorMin, d.anchors, d.tasks]);
+
+/**
+ * For revisions stored without a kind (older logs): a revision that only adds frozen blocks to
+ * its predecessor's history is the clock, not the user.
+ */
+export function inferKind(prev: ScheduleDoc, cur: ScheduleDoc): RevisionKind {
+  if (settingsKey(prev) !== settingsKey(cur)) return 'edit';
+  const now = new Map(pastOf(cur).map((a) => [blockKey(a), a]));
+  for (const a of pastOf(prev)) if (JSON.stringify(now.get(blockKey(a))) !== JSON.stringify(a)) return 'edit';
+  return pastOf(cur).every((a) => a.state === 'frozen' || pastOf(prev).some((b) => blockKey(b) === blockKey(a))) ? 'tick' : 'edit';
+}
+
+/**
+ * Rebuild the undo and redo stacks from a revision log (oldest first, the open document last),
+ * replaying each revision's kind exactly as the reducer built them in the session that wrote it.
+ */
+export function stacksFromLog(log: readonly { readonly doc: ScheduleDoc; readonly kind: RevisionKind | null }[]): { undo: UndoStep[]; redo: UndoStep[] } {
+  let undo: UndoStep[] = [];
+  let redo: UndoStep[] = [];
+  for (let i = 1; i < log.length; i++) {
+    const prev = log[i - 1]!.doc;
+    const cur = log[i]!.doc;
+    const kind = log[i]!.kind ?? inferKind(prev, cur);
+    if (kind === 'edit' || kind === 'replace') { undo.push({ before: prev, after: cur, kind }); redo = []; }
+    else if (kind === 'undo') { const s = undo.pop(); if (s) redo.push({ before: s.before, after: prev, kind: s.kind }); }
+    else if (kind === 'redo') { const s = redo.pop(); if (s) undo.push({ before: s.before, after: cur, kind: s.kind }); }
+    else if (kind === 'open') { undo = []; redo = []; }
+  }
+  return { undo: undo.slice(-UNDO_LIMIT), redo: redo.slice(-UNDO_LIMIT) };
+}
+
+/**
+ * `history`: earlier revisions of this document, oldest first (plain documents, kinds inferred).
+ * Use `restoreState` when the stored kinds are available.
+ */
 export function initialState(doc: ScheduleDoc, nowMin: Minutes | null, history: readonly ScheduleDoc[] = []): PlannerState {
-  return { committed: settle(doc, nowMin), draft: null, undo: history.slice(-UNDO_LIMIT), redo: [], nowMin, notice: null };
+  return restoreState(doc, nowMin, history.map((d) => ({ doc: d, kind: null })));
+}
+
+/** State for a document loaded from storage, with its revision log (oldest first, not including `doc`). */
+export function restoreState(doc: ScheduleDoc, nowMin: Minutes | null, log: readonly { readonly doc: ScheduleDoc; readonly kind: RevisionKind | null }[], headKind: RevisionKind | null = null): PlannerState {
+  const { undo, redo } = stacksFromLog([...log, { doc, kind: headKind }]);
+  return { committed: settle(doc, nowMin), draft: null, undo, redo, nowMin, notice: null, journal: [] };
+}
+
+/** A brand-new document that is not stored yet: its first revision is in the journal to be written. */
+export function freshState(doc: ScheduleDoc, nowMin: Minutes | null): PlannerState {
+  const s = restoreState(doc, nowMin, []);
+  return { ...s, journal: [{ doc: s.committed, kind: 'open' }] };
 }
 
 export interface Preview { readonly before: Solved; readonly after: Solved; readonly delta: ScheduleDelta; readonly consequences: number }
@@ -98,32 +254,18 @@ export function collisionText(s: Solved): string | null {
   return `${title(c.anchorIds[0])} overlaps ${title(c.anchorIds[1])} by ${durationText(c.overlapMin)}`;
 }
 
-/** Same user-authored content: everything except planned blocks, which the solver derives. */
-function sameContent(a: ScheduleDoc, b: ScheduleDoc): boolean {
-  const key = (d: ScheduleDoc) => JSON.stringify([d.horizon, d.mode, d.breakFloorMin, d.anchors, d.tasks, d.allocations.filter((x) => x.state !== 'planned')]);
-  return key(a) === key(b);
-}
-
 /** Blocks that have started or been marked, in a stable form: what "the past" is for comparisons. */
 const pastKey = (d: ScheduleDoc) => JSON.stringify(d.allocations.filter((a) => a.state !== 'planned'));
 
-/**
- * Undo and redo restore the user's edits, not the clock: a block frozen since the target revision
- * stays frozen where it happened. Explicit history edits in the target (marked done, cleared) win
- * for blocks the target also records as past; blocks the target only had as planned keep their
- * current, real history.
- */
-function withPast(target: ScheduleDoc, current: ScheduleDoc): ScheduleDoc {
-  const targetPast = new Map(target.allocations.filter((a) => a.state !== 'planned').map((a) => [a.id, a]));
-  const currentPast = current.allocations.filter((a) => a.state !== 'planned');
-  const past: Allocation[] = [...currentPast.map((a) => targetPast.get(a.id) ?? a), ...[...targetPast.values()].filter((a) => !currentPast.some((c) => c.id === a.id))];
-  const pastIds = new Set(past.map((a) => a.id));
-  return { ...target, allocations: [...past, ...target.allocations.filter((a) => a.state === 'planned' && !pastIds.has(a.id))] };
-}
+const journaled = (state: PlannerState, doc: ScheduleDoc, kind: RevisionKind) => [...state.journal, { doc, kind }].slice(-JOURNAL_LIMIT);
 
-function commit(state: PlannerState, doc: ScheduleDoc, text: string): PlannerState {
+function commit(state: PlannerState, doc: ScheduleDoc, text: string, kind: 'edit' | 'replace' = 'edit'): PlannerState {
   const committed = { ...settle(doc, state.nowMin), revision: state.committed.revision + 1 };
-  return { ...state, committed, draft: null, undo: [...state.undo, state.committed].slice(-UNDO_LIMIT), redo: [], notice: { tone: 'done', text, canUndo: true } };
+  return {
+    ...state, committed, draft: null,
+    undo: [...state.undo, { before: state.committed, after: committed, kind }].slice(-UNDO_LIMIT), redo: [],
+    notice: { tone: 'done', text, canUndo: true }, journal: journaled(state, committed, kind),
+  };
 }
 
 export function reduce(state: PlannerState, action: Action): PlannerState {
@@ -134,11 +276,13 @@ export function reduce(state: PlannerState, action: Action): PlannerState {
       // A block starting is history: it is saved (and synced) as a new revision so a reload or another
       // device sees it frozen exactly where it was. It is not an undo step; nothing the user did changed.
       const froze = pastKey(settled) !== pastKey(state.committed);
+      const committed = froze ? { ...settled, revision: state.committed.revision + 1 } : settled;
       return {
         ...state,
         nowMin: action.nowMin,
-        committed: froze ? { ...settled, revision: state.committed.revision + 1 } : settled,
+        committed,
         draft: state.draft && { ...state.draft, doc: settle(state.draft.doc, action.nowMin) },
+        journal: froze ? journaled(state, committed, 'tick') : state.journal,
       };
     }
     case 'propose': {
@@ -174,21 +318,31 @@ export function reduce(state: PlannerState, action: Action): PlannerState {
     case 'cancel':
       return state.draft ? { ...state, draft: null, notice: null } : state;
     case 'undo': {
-      const target = state.undo[state.undo.length - 1];
-      if (!target || state.draft) return state;
+      const step = state.undo[state.undo.length - 1];
+      if (!step || state.draft) return state;
       // Restored as a NEW revision: history only moves forward, on this device and on the server (ADR-0004).
-      const committed = { ...settle(withPast(target, state.committed), state.nowMin), revision: state.committed.revision + 1 };
-      return { ...state, committed, undo: state.undo.slice(0, -1), redo: [...state.redo, state.committed], notice: { tone: 'done', text: 'Undone. The day is back to how it was before that change.', canUndo: false } };
+      const r = replay(step, state.committed, 'undo', state.nowMin);
+      const committed = { ...r.doc, revision: state.committed.revision + 1 };
+      return {
+        ...state, committed, undo: state.undo.slice(0, -1), redo: [...state.redo, { before: step.before, after: state.committed, kind: step.kind }],
+        notice: { tone: 'done', text: ['Undone. The day is back to how it was before that change.', ...r.notes].join(' '), canUndo: false },
+        journal: journaled(state, committed, 'undo'),
+      };
     }
     case 'redo': {
-      const target = state.redo[state.redo.length - 1];
-      if (!target || state.draft) return state;
-      const committed = { ...settle(withPast(target, state.committed), state.nowMin), revision: state.committed.revision + 1 };
-      return { ...state, committed, redo: state.redo.slice(0, -1), undo: [...state.undo, state.committed], notice: { tone: 'done', text: 'Redone.', canUndo: true } };
+      const step = state.redo[state.redo.length - 1];
+      if (!step || state.draft) return state;
+      const r = replay(step, state.committed, 'redo', state.nowMin);
+      const committed = { ...r.doc, revision: state.committed.revision + 1 };
+      return {
+        ...state, committed, redo: state.redo.slice(0, -1), undo: [...state.undo, { before: step.before, after: committed, kind: step.kind }],
+        notice: { tone: 'done', text: ['Redone.', ...r.notes].join(' '), canUndo: true },
+        journal: journaled(state, committed, 'redo'),
+      };
     }
     case 'adopt':
       // An open preview is not silently lost: the notice says it was not kept.
-      return commit({ ...state, draft: null }, { ...action.doc, id: state.committed.id }, state.draft ? `${action.text}. The preview you had open (${state.draft.label}) was not kept` : action.text);
+      return commit({ ...state, draft: null }, { ...action.doc, id: state.committed.id }, state.draft ? `${action.text}. The preview you had open (${state.draft.label}) was not kept` : action.text, 'replace');
     case 'dismiss':
       return state.notice ? { ...state, notice: null } : state;
   }

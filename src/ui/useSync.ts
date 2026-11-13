@@ -7,11 +7,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SyncState } from '../adapters/ports';
 import type { AccountSync } from '../adapters/sync-supabase';
 import type { ScheduleDoc } from '../domain/types';
+import { pushDay } from '../state/syncPush';
 import type { DayApi } from './useDay';
 
-const env = import.meta.env as Record<string, string | undefined>;
-const URL_ = (env['VITE_SUPABASE_URL'] ?? '').trim();
-const KEY = (env['VITE_SUPABASE_ANON_KEY'] ?? '').trim();
+// Only these two public values are read, by name, so the bundler inlines them and nothing else from
+// the build environment can end up in the bundle.
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const URL_ = str(import.meta.env.VITE_SUPABASE_URL);
+const KEY = str(import.meta.env.VITE_SUPABASE_ANON_KEY);
+const env: Record<string, string> = { VITE_SUPABASE_URL: URL_, VITE_SUPABASE_ANON_KEY: KEY };
 export const syncConfigured = URL_ !== '' && KEY !== '';
 
 export interface SyncUi {
@@ -56,15 +60,15 @@ export function useSync(day: DayApi): SyncUi {
   const push = useCallback(async () => {
     if (!sync || !store || !committed || busy.current) return;
     if (committed.revision > savedRevision) return; // local write first
-    const key = `${committed.id}:${committed.revision}`;
+    const account = sync.account();
+    if (account === null) return;
+    const key = JSON.stringify([account, committed.id, committed.revision]);
     if (pushed.current === key) return;
     busy.current = true;
     try {
-      const base = await store.getSyncBase(committed.id);
-      const r = await sync.push(committed, base.ok && base.value !== null ? base.value : 0);
+      const r = await pushDay(store, sync, committed);
       if (r.kind === 'accepted') {
         pushed.current = key;
-        await store.setSyncBase(committed.id, r.revision);
         setMessage(null);
       } else if (r.kind === 'conflict') {
         setConflict(r.remote);
@@ -103,17 +107,19 @@ export function useSync(day: DayApi): SyncUi {
     },
     async signOut() { await sync?.signOut(); setConflict(null); setMessage(null); pushed.current = null; },
     async keepMine() {
-      if (!sync || !store || !conflict || !committed) return;
+      const account = sync?.account() ?? null;
+      if (!sync || !store || !conflict || !committed || account === null) return;
       if (conflict.id !== committed.id) { setMessage(wrongDay(conflict)); return; }
       // The server copy becomes the base: this device's day is pushed on top of it as the next revision.
-      await store.setSyncBase(committed.id, conflict.revision);
+      await store.setSyncBase(account, committed.id, conflict.revision);
       setConflict(null);
       sync.clearConflict();
     },
     async takeTheirs() {
-      if (!sync || !store || !conflict || !committed) return;
+      const account = sync?.account() ?? null;
+      if (!sync || !store || !conflict || !committed || account === null) return;
       if (conflict.id !== committed.id) { setMessage(wrongDay(conflict)); return; }
-      await store.setSyncBase(committed.id, conflict.revision);
+      await store.setSyncBase(account, committed.id, conflict.revision);
       dispatch({ type: 'adopt', doc: conflict, text: 'Took the version from the other device. Yours is one Undo away' });
       setConflict(null);
       sync.clearConflict();

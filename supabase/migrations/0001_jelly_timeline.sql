@@ -98,19 +98,26 @@ alter table public.task_allocations force row level security;
 alter table public.schedule_revisions enable row level security;
 alter table public.schedule_revisions force row level security;
 
--- Privileges: nothing for anon/public; authenticated gets only what the policies use.
-revoke all on table public.profiles from anon, public;
-revoke all on table public.schedules from anon, public;
-revoke all on table public.anchors from anon, public;
-revoke all on table public.tasks from anon, public;
-revoke all on table public.task_allocations from anon, public;
-revoke all on table public.schedule_revisions from anon, public;
+-- Privileges. Start from nothing: a Supabase project's default privileges grant ALL (including
+-- TRUNCATE, which RLS does not cover, REFERENCES and TRIGGER) on new public tables to anon and
+-- authenticated, so a plain `grant` would leave those in place. Then grant the minimum:
+--  - profiles: the owner reads and writes their own row directly (RLS below).
+--  - schedules and its derived child rows, and the revision log: read-only for the owner. The only
+--    write path is commit_schedule, which validates the document and enforces the optimistic
+--    revision check; nobody can rewrite schedules.revision/doc around it. schedule_revisions is
+--    append-only and written by commit_schedule alone.
+revoke all on table public.profiles from anon, authenticated, public;
+revoke all on table public.schedules from anon, authenticated, public;
+revoke all on table public.anchors from anon, authenticated, public;
+revoke all on table public.tasks from anon, authenticated, public;
+revoke all on table public.task_allocations from anon, authenticated, public;
+revoke all on table public.schedule_revisions from anon, authenticated, public;
 grant select, insert, update, delete on table public.profiles to authenticated;
-grant select, insert, update, delete on table public.schedules to authenticated;
-grant select, insert, update, delete on table public.anchors to authenticated;
-grant select, insert, update, delete on table public.tasks to authenticated;
-grant select, insert, update, delete on table public.task_allocations to authenticated;
-grant select, insert on table public.schedule_revisions to authenticated;
+grant select on table public.schedules to authenticated;
+grant select on table public.anchors to authenticated;
+grant select on table public.tasks to authenticated;
+grant select on table public.task_allocations to authenticated;
+grant select on table public.schedule_revisions to authenticated;
 
 -- Policies (owner_id = (select auth.uid()); child rows also need a parent with the same owner).
 
@@ -224,12 +231,23 @@ create policy schedule_revisions_insert_own on public.schedule_revisions
   with check (owner_id = (select auth.uid())
     and exists (select 1 from public.schedules s where s.id = schedule_revisions.schedule_id and s.owner_id = schedule_revisions.owner_id));
 
--- commit_schedule: the only write path the client uses. security invoker, so RLS applies to every statement.
+-- commit_schedule: the only write path. SECURITY DEFINER because the caller holds no write
+-- privilege on these tables (see above). It therefore scopes every statement to auth.uid()
+-- explicitly, references every object schema-qualified, and runs with an empty search_path.
+-- The function owner must bypass RLS (superuser, or BYPASSRLS like Supabase's `postgres` role),
+-- since the RLS policies are for `authenticated` only; checked here so a wrong owner fails loudly.
+do $chk$
+begin
+  if not exists (select 1 from pg_roles where rolname = current_user and (rolsuper or rolbypassrls)) then
+    raise exception 'commit_schedule must be created by a role that bypasses row level security (got %)', current_user;
+  end if;
+end $chk$;
+
 create function public.commit_schedule(p_schedule_id text, p_base_revision integer, p_doc jsonb)
 returns jsonb
 language plpgsql
-security invoker
-set search_path = public, pg_temp
+security definer
+set search_path = ''
 as $fn$
 declare
   v_uid      uuid := auth.uid();
@@ -379,57 +397,70 @@ begin
     end if;
     v_new_rev := 1;
     v_doc := jsonb_set(p_doc, '{revision}', to_jsonb(v_new_rev));
-    begin
+  else
+    -- Never reuse a revision number already in the log (a row written by an earlier, partial or
+    -- out-of-band write would otherwise make every later commit of this day fail).
+    select greatest(v_cur_rev, coalesce(max(r.revision), 0)) + 1 into v_new_rev
+      from public.schedule_revisions r
+     where r.owner_id = v_uid and r.schedule_id = p_schedule_id;
+    v_doc := jsonb_set(p_doc, '{revision}', to_jsonb(v_new_rev));
+  end if;
+
+  -- 4. the write itself, all or nothing. Any key collision is answered with a status, never raised.
+  begin
+    if v_cur_rev is null then
+      -- a concurrent first commit of the same day lands in the unique_violation handler below
       insert into public.schedules (owner_id, id, revision, day, zone, start_instant, end_instant, length_min, mode, break_floor_min, doc)
       values (v_uid, p_schedule_id, v_new_rev,
               (p_doc#>>'{horizon,date}')::date, p_doc#>>'{horizon,zone}',
               (p_doc#>>'{horizon,startInstant}')::timestamptz, (p_doc#>>'{horizon,endInstant}')::timestamptz,
               (p_doc#>>'{horizon,lengthMin}')::integer, p_doc->>'mode', (p_doc->>'breakFloorMin')::integer, v_doc);
-    exception when unique_violation then
-      select s.revision, s.doc into v_cur_rev, v_cur_doc from public.schedules s where s.owner_id = v_uid and s.id = p_schedule_id;
-      return jsonb_build_object('status', 'conflict', 'revision', v_cur_rev, 'doc', v_cur_doc);
-    end;
-  else
-    v_new_rev := v_cur_rev + 1;
-    v_doc := jsonb_set(p_doc, '{revision}', to_jsonb(v_new_rev));
-    update public.schedules
-       set revision = v_new_rev, day = (p_doc#>>'{horizon,date}')::date, zone = p_doc#>>'{horizon,zone}',
-           start_instant = (p_doc#>>'{horizon,startInstant}')::timestamptz, end_instant = (p_doc#>>'{horizon,endInstant}')::timestamptz,
-           length_min = (p_doc#>>'{horizon,lengthMin}')::integer, mode = p_doc->>'mode',
-           break_floor_min = (p_doc->>'breakFloorMin')::integer, doc = v_doc, updated_at = now()
-     where owner_id = v_uid and id = p_schedule_id and revision = p_base_revision;
-    get diagnostics v_rows = row_count;
-    if v_rows = 0 then
-      return jsonb_build_object('status', 'conflict', 'revision', v_cur_rev, 'doc', v_cur_doc);
+    else
+      update public.schedules
+         set revision = v_new_rev, day = (p_doc#>>'{horizon,date}')::date, zone = p_doc#>>'{horizon,zone}',
+             start_instant = (p_doc#>>'{horizon,startInstant}')::timestamptz, end_instant = (p_doc#>>'{horizon,endInstant}')::timestamptz,
+             length_min = (p_doc#>>'{horizon,lengthMin}')::integer, mode = p_doc->>'mode',
+             break_floor_min = (p_doc->>'breakFloorMin')::integer, doc = v_doc, updated_at = now()
+       where owner_id = v_uid and id = p_schedule_id and revision = p_base_revision;
+      get diagnostics v_rows = row_count;
+      if v_rows = 0 then
+        return jsonb_build_object('status', 'conflict', 'revision', v_cur_rev, 'doc', v_cur_doc);
+      end if;
+      delete from public.anchors where owner_id = v_uid and schedule_id = p_schedule_id;
+      delete from public.tasks where owner_id = v_uid and schedule_id = p_schedule_id;
+      delete from public.task_allocations where owner_id = v_uid and schedule_id = p_schedule_id;
     end if;
-    delete from public.anchors where owner_id = v_uid and schedule_id = p_schedule_id;
-    delete from public.tasks where owner_id = v_uid and schedule_id = p_schedule_id;
-    delete from public.task_allocations where owner_id = v_uid and schedule_id = p_schedule_id;
-  end if;
 
-  -- 4. child rows and the revision log
-  insert into public.anchors (owner_id, schedule_id, id, title, start_min, end_min, source)
-  select v_uid, p_schedule_id, a->>'id', a->>'title', (a->>'startMin')::integer, (a->>'endMin')::integer, a->>'source'
-    from jsonb_array_elements(p_doc->'anchors') a;
+    insert into public.anchors (owner_id, schedule_id, id, title, start_min, end_min, source)
+    select v_uid, p_schedule_id, a->>'id', a->>'title', (a->>'startMin')::integer, (a->>'endMin')::integer, a->>'source'
+      from jsonb_array_elements(p_doc->'anchors') a;
 
-  insert into public.tasks (owner_id, schedule_id, id, title, target_min, min_min, max_min, priority, weight, splittable, min_chunk_min, after_ids, placement)
-  select v_uid, p_schedule_id, t->>'id', t->>'title', (t->>'targetMin')::integer, (t->>'minMin')::integer, (t->>'maxMin')::integer,
-         (t->>'priority')::integer, (t->>'weight')::integer, (t->>'splittable')::boolean,
-         (t->>'minChunkMin')::integer, t->'after', t->'placement'
-    from jsonb_array_elements(p_doc->'tasks') t;
+    insert into public.tasks (owner_id, schedule_id, id, title, target_min, min_min, max_min, priority, weight, splittable, min_chunk_min, after_ids, placement)
+    select v_uid, p_schedule_id, t->>'id', t->>'title', (t->>'targetMin')::integer, (t->>'minMin')::integer, (t->>'maxMin')::integer,
+           (t->>'priority')::integer, (t->>'weight')::integer, (t->>'splittable')::boolean,
+           (t->>'minChunkMin')::integer, t->'after', t->'placement'
+      from jsonb_array_elements(p_doc->'tasks') t;
 
-  insert into public.task_allocations (owner_id, schedule_id, id, task_id, start_min, end_min, state)
-  select v_uid, p_schedule_id, a->>'id', a->>'taskId', (a->>'startMin')::integer, (a->>'endMin')::integer, a->>'state'
-    from jsonb_array_elements(p_doc->'allocations') a;
+    insert into public.task_allocations (owner_id, schedule_id, id, task_id, start_min, end_min, state)
+    select v_uid, p_schedule_id, a->>'id', a->>'taskId', (a->>'startMin')::integer, (a->>'endMin')::integer, a->>'state'
+      from jsonb_array_elements(p_doc->'allocations') a;
 
-  insert into public.schedule_revisions (owner_id, schedule_id, revision, doc)
-  values (v_uid, p_schedule_id, v_new_rev, v_doc);
+    insert into public.schedule_revisions (owner_id, schedule_id, revision, doc)
+    values (v_uid, p_schedule_id, v_new_rev, v_doc);
+  exception when unique_violation then
+    -- Everything in this block was rolled back. Report what the server holds now.
+    select s.revision, s.doc into v_cur_rev, v_cur_doc from public.schedules s where s.owner_id = v_uid and s.id = p_schedule_id;
+    if v_cur_rev is null then
+      return jsonb_build_object('status', 'rejected', 'detail', 'write collided; try again');
+    end if;
+    return jsonb_build_object('status', 'conflict', 'revision', v_cur_rev, 'doc', v_cur_doc);
+  end;
 
   return jsonb_build_object('status', 'accepted', 'revision', v_new_rev);
 end;
 $fn$;
 
-revoke all on function public.commit_schedule(text, integer, jsonb) from public, anon;
+revoke all on function public.commit_schedule(text, integer, jsonb) from public, anon, authenticated;
 grant execute on function public.commit_schedule(text, integer, jsonb) to authenticated;
 
 commit;
