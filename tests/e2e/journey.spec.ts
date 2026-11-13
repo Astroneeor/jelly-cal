@@ -35,14 +35,17 @@ test('create a study/gym day by hand, move gym, inspect the delta, keep, undo, r
   await expect(block(page, 'Reading')).toContainText('−15 min');
   await status(page).getByRole('button', { name: 'Keep change' }).click();
   await expect(status(page)).toContainText('1 block adjusted');
-  await expect(block(page, 'Problem set')).toContainText('08:20–11:05');
+  // Share it out (ADR-0001 as amended in QA 04): Problem set is splittable and under its 3 h 30 maximum, so the
+  // empty evening after Gym is shared with it: 2 h 45 in the morning plus 45 min at 18:00 reaches the maximum.
+  await expect(block(page, 'Problem set').nth(0)).toContainText('08:20–11:05');
+  await expect(block(page, 'Problem set').nth(1)).toContainText('18:00–18:45');
   await expect(page.getByTestId('block-break')).toHaveText('break · 10 min');
   await expectNoOverlap(page);
 
   // Move Gym 30 minutes earlier from the keyboard and read what would change before keeping it.
   await anchor(page, 'Gym').focus();
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
-  await expect(status(page)).toContainText('Gym 17:00 → 16:30. 1 block would adjust. Nothing is saved yet.');
+  await expect(status(page)).toContainText('Gym 17:00 → 16:30. 2 blocks would adjust. Nothing is saved yet.');
   await expect(anchor(page, 'Gym')).toContainText('16:30–17:30');
   await expect(anchor(page, 'Gym')).toContainText('−30 min start');
   await expect(block(page, 'Essay draft')).toContainText('13:15–16:30');
@@ -53,7 +56,9 @@ test('create a study/gym day by hand, move gym, inspect the delta, keep, undo, r
   const changes = page.getByTestId('ledger-changes');
   await expect(changes).toContainText('You moved it from 17:00 to 16:30.');
   await expect(changes.locator('li').filter({ hasText: 'Essay draft' })).toContainText('Plus 1 h 15 of the 1 h 15 spare in Lunch → Gym');
-  await expect(changes.locator('li')).toHaveCount(2); // Gym and Essay; Reading and Problem set are untouched and not listed
+  // Gym, Essay, and Problem set's evening piece (18:00 → 17:30, right after the moved Gym). Reading is untouched.
+  await expect(changes.locator('li')).toHaveCount(3);
+  await expect(changes.locator('li').filter({ hasText: 'Reading' })).toHaveCount(0);
   await closeLedger(page);
 
   // Nothing is saved while the preview is open: a reload shows the day as it was.
@@ -64,7 +69,7 @@ test('create a study/gym day by hand, move gym, inspect the delta, keep, undo, r
   await anchor(page, 'Gym').focus();
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
-  await expect(status(page)).toContainText('Gym 17:00 → 16:30. 1 block adjusted.');
+  await expect(status(page)).toContainText('Gym 17:00 → 16:30. 2 blocks adjusted.');
   await expect(page.locator('.ghost')).toHaveCount(0);
   await expectNoOverlap(page);
 
@@ -81,7 +86,7 @@ test('create a study/gym day by hand, move gym, inspect the delta, keep, undo, r
   await page.reload();
   await expect(anchor(page, 'Gym')).toContainText('16:30–17:30');
   await expect(block(page, 'Essay draft')).toContainText('13:15–16:30');
-  await expect(block(page, 'Problem set')).toContainText('08:20–11:05');
+  await expect(block(page, 'Problem set').nth(0)).toContainText('08:20–11:05');
   await openLedger(page);
   await page.getByTestId('ledger-history').getByRole('button', { name: 'Undo' }).click();
   await expect(anchor(page, 'Gym')).toContainText('17:00–18:00');
