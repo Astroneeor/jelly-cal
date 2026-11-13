@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createNullSync } from '../../src/adapters/sync-null';
 import { createSync, publicSyncConfig, type SyncTransport } from '../../src/adapters/sync-supabase';
 import type { SyncState } from '../../src/adapters/ports';
+import { createMemoryStore } from '../../src/adapters/store-memory';
+import { pushDay } from '../../src/state/syncPush';
 import type { ScheduleDoc } from '../../src/domain/types';
 
 function doc(revision = 1, title = 'Lecture'): ScheduleDoc {
@@ -364,5 +366,58 @@ describe('null sync', () => {
     off();
     expect(calls).toEqual([]);
     expect(s.state()).toBe('disabled');
+  });
+});
+
+describe('pushDay: sync bases per account (R6)', () => {
+  it('exposes the signed-in account, and none after sign-out', async () => {
+    const server = new FakeServer();
+    const sync = createSync(server.transport());
+    expect(sync.account()).toBeNull();
+    await sync.signIn('me@example.test', 'correct horse');
+    expect(sync.account()).toBe('u1');
+    await sync.signOut();
+    expect(sync.account()).toBeNull();
+  });
+
+  it('records the accepted revision as this account\'s base and pushes on top of it', async () => {
+    const server = new FakeServer();
+    const sync = await signedInSync(server);
+    const store = createMemoryStore();
+    expect(await pushDay(store, sync, doc(1))).toEqual({ kind: 'accepted', revision: 1 });
+    expect(await store.getSyncBase('u1', 'day-1')).toEqual({ ok: true, value: 1 });
+    expect(await pushDay(store, sync, doc(2, 'v2'))).toEqual({ kind: 'accepted', revision: 2 });
+    expect(await store.getSyncBase('u1', 'day-1')).toEqual({ ok: true, value: 2 });
+  });
+
+  it('another account\'s base is never used: with no base of its own the push is a create, and conflicts if the server has a copy', async () => {
+    const server = new FakeServer();
+    const sync = await signedInSync(server);
+    const store = createMemoryStore();
+    await server.transport().commit('day-1', 0, doc(1, 'server copy'));
+    await store.setSyncBase('someone-else', 'day-1', 1);
+    const r = await pushDay(store, sync, doc(5, 'laptop'));
+    expect(r.kind).toBe('conflict');
+    expect(server.doc?.anchors[0]?.title).toBe('server copy');
+  });
+
+  it('a base the server does not know ("unknown schedule") does not wedge sync: it is retried once as a create', async () => {
+    const server = new FakeServer();
+    const sync = await signedInSync(server);
+    const store = createMemoryStore();
+    await store.setSyncBase('u1', 'day-1', 4); // e.g. the server copy was deleted
+    const before = server.commits;
+    expect(await pushDay(store, sync, doc(3))).toEqual({ kind: 'accepted', revision: 1 });
+    expect(server.commits).toBe(before + 2);
+    expect(sync.state()).toBe('idle');
+    expect(await store.getSyncBase('u1', 'day-1')).toEqual({ ok: true, value: 1 });
+  });
+
+  it('signed out: nothing is pushed', async () => {
+    const server = new FakeServer();
+    const sync = createSync(server.transport());
+    const store = createMemoryStore();
+    expect(await pushDay(store, sync, doc(1))).toEqual({ kind: 'rejected', detail: 'Not signed in.' });
+    expect(server.commits).toBe(0);
   });
 });

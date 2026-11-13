@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { ScheduleDoc } from '../domain/types';
 import { validateDoc } from './json-io';
-import type { Result, ScheduleStore, StoreError } from './ports';
+import type { Result, RevisionKind, ScheduleStore, StoreError, StoredRevision } from './ports';
 import { createMemoryStore, REVISION_LOG_LIMIT } from './store-memory';
 
 interface JellyDB extends DBSchema {
@@ -10,6 +10,12 @@ interface JellyDB extends DBSchema {
   meta: { key: string; value: unknown };
 }
 type Db = IDBPDatabase<JellyDB>;
+
+/** Meta keys are built with JSON so no id or account can collide with another's key. */
+const kindKey = (id: string, revision: number) => `revkind:${JSON.stringify([id, revision])}`;
+const syncBaseKey = (account: string, id: string) => `syncBase:${JSON.stringify([account, id])}`;
+const KINDS: readonly RevisionKind[] = ['edit', 'replace', 'undo', 'redo', 'tick', 'open'];
+const asKind = (v: unknown): RevisionKind | null => (KINDS.includes(v as RevisionKind) ? (v as RevisionKind) : null);
 
 const unavailable = (e: unknown): { ok: false; error: StoreError } => ({
   ok: false,
@@ -71,31 +77,41 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
         if (raw === undefined) return { ok: true, value: null };
         return checked(raw);
       }),
-    commit: (doc) =>
+    commit: (doc, options) =>
       guard(async () => {
-        const tx = db.transaction(['schedules', 'revisions'], 'readwrite');
+        const tx = db.transaction(['schedules', 'revisions', 'meta'], 'readwrite');
+        const refuse = async (error: StoreError): Promise<Result<void, StoreError>> => {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          return { ok: false, error };
+        };
         try {
+          if (!Number.isInteger(doc.revision) || doc.revision < 1) return await refuse({ kind: 'corrupt', detail: `Revision ${doc.revision} is invalid.` });
+          // Read and write in one readwrite transaction: IndexedDB serialises it against every other
+          // tab's, so the compare-and-swap below cannot interleave with another tab's save.
           const prev = await tx.objectStore('schedules').get(doc.id);
+          let stored = 0;
           if (prev !== undefined) {
             const pr = (prev as { revision?: unknown }).revision;
-            if (typeof pr !== 'number' || !(doc.revision > pr)) {
-              tx.abort();
-              await tx.done.catch(() => undefined);
-              return { ok: false, error: { kind: 'corrupt', detail: `Revision ${doc.revision} is not newer than the stored one.` } };
-            }
-          } else if (!Number.isInteger(doc.revision) || doc.revision < 1) {
-            tx.abort();
-            await tx.done.catch(() => undefined);
-            return { ok: false, error: { kind: 'corrupt', detail: `Revision ${doc.revision} is invalid.` } };
+            if (typeof pr !== 'number' || !Number.isInteger(pr)) return await refuse({ kind: 'corrupt', detail: 'The stored record has no readable revision.' });
+            stored = pr;
           }
+          if (stored !== options.expected) return await refuse({ kind: 'stale', stored });
+          if (!(doc.revision > stored)) return await refuse({ kind: 'corrupt', detail: `Revision ${doc.revision} is not newer than the stored one.` });
           const copy = structuredClone(doc);
           await tx.objectStore('schedules').put(copy, doc.id);
           const revs = tx.objectStore('revisions');
+          const meta = tx.objectStore('meta');
           await revs.put(copy, [doc.id, doc.revision]);
+          if (options.kind) await meta.put(options.kind, kindKey(doc.id, doc.revision));
+          else await meta.delete(kindKey(doc.id, doc.revision));
           // prune: keep the newest REVISION_LOG_LIMIT for this id
           const range = IDBKeyRange.bound([doc.id, 0], [doc.id, Number.MAX_SAFE_INTEGER]);
           const keys = await revs.getAllKeys(range);
-          for (const k of keys.slice(0, Math.max(0, keys.length - REVISION_LOG_LIMIT))) await revs.delete(k);
+          for (const k of keys.slice(0, Math.max(0, keys.length - REVISION_LOG_LIMIT))) {
+            await revs.delete(k);
+            await meta.delete(kindKey(k[0], k[1]));
+          }
           await tx.done;
           return { ok: true, value: undefined };
         } catch (e) {
@@ -121,6 +137,22 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
         }
         return { ok: true, value: out };
       }),
+    history: (id, limit) =>
+      guard(async () => {
+        const range = IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
+        const tx = db.transaction(['revisions', 'meta']);
+        const out: StoredRevision[] = [];
+        let cursor = await tx.objectStore('revisions').openCursor(range, 'prev');
+        while (cursor && out.length < Math.max(0, limit)) {
+          const r = checked(cursor.value);
+          if (!r.ok) return r;
+          out.push({ doc: r.value, kind: null });
+          cursor = await cursor.continue();
+        }
+        const withKinds: StoredRevision[] = [];
+        for (const e of out) withKinds.push({ doc: e.doc, kind: asKind(await tx.objectStore('meta').get(kindKey(id, e.doc.revision))) });
+        return { ok: true, value: withKinds };
+      }),
     replaceUnreadable: (doc) =>
       guard<number>(async () => {
         const tx = db.transaction(['schedules', 'revisions', 'meta'], 'readwrite');
@@ -131,17 +163,20 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
         const copy = structuredClone({ ...doc, revision });
         await tx.objectStore('schedules').put(copy, doc.id);
         await tx.objectStore('revisions').put(copy, [doc.id, revision]);
+        await tx.objectStore('meta').put('open', kindKey(doc.id, revision));
         await tx.done;
         return { ok: true, value: revision };
       }),
-    getSyncBase: (id) =>
+    // Bases written before they were keyed by account (`syncBase:<id>`) are ignored: whose they were
+    // is unknown, so the next push goes with base 0 and the server answers conflict if a copy exists.
+    getSyncBase: (account, id) =>
       guard(async () => {
-        const v = await db.get('meta', `syncBase:${id}`);
+        const v = await db.get('meta', syncBaseKey(account, id));
         return { ok: true, value: typeof v === 'number' ? v : null };
       }),
-    setSyncBase: (id, rev) =>
+    setSyncBase: (account, id, rev) =>
       guard(async () => {
-        await db.put('meta', rev, `syncBase:${id}`);
+        await db.put('meta', rev, syncBaseKey(account, id));
         return { ok: true, value: undefined };
       }),
   };

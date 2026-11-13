@@ -122,25 +122,27 @@ export function App() {
         setReport({ tone: 'done', lines: [summary, 'The unreadable copy was kept aside in this browser, not deleted.'] });
         return;
       }
-      if (incoming.horizon.date === openDate) {
-        // Same day: it replaces what is open as a new revision, one Undo away.
-        if (openState) dispatch({ type: 'adopt', doc: incoming, text: `Imported ${when} from a file. The day you had is one Undo away` });
-        else day.open({ ...incoming, revision: 1 });
+      if (incoming.horizon.date === openDate && openState) {
+        // Same day, open: it replaces what is open as a new revision, one Undo away.
+        dispatch({ type: 'adopt', doc: incoming, text: `Imported ${when} from a file. The day you had is one Undo away` });
         setReport({ tone: 'done', lines: [summary] });
         return;
       }
-      if (!day.store) return;
+      // Any other case (another date, or this date with nothing open yet, even while it is still
+      // loading) writes through storage with a compare-and-swap on what is stored, then opens it.
+      if (!day.store) { setReport({ tone: 'refused', lines: ['Storage is still opening. Try again in a moment. Nothing was changed.'] }); return; }
       const existing = await day.store.load(incoming.id);
       if (!existing.ok) { setReport({ tone: 'refused', lines: [`${when} already has a plan this browser cannot read. Open that day and import there to replace it. Nothing was changed.`] }); return; }
       const base = existing.value ? existing.value.revision : 0;
-      const w = await day.store.commit({ ...incoming, revision: base + 1 });
-      if (!w.ok) { setReport({ tone: 'refused', lines: ['The file is fine, but it could not be written to this browser’s storage. Nothing was changed.'] }); return; }
+      const w = await day.store.commit({ ...incoming, revision: base + 1 }, { expected: base, kind: existing.value ? 'replace' : 'open' });
+      if (!w.ok) { setReport({ tone: 'refused', lines: [w.error.kind === 'stale' ? `${when} was saved from another tab while this file was being read. Nothing was changed; import it again.` : 'The file is fine, but it could not be written to this browser’s storage. Nothing was changed.'] }); return; }
       const lines = [summary];
       if (existing.value) lines.push(`It replaced the plan you had for that day (change ${base}). Undo on that day brings it back.`);
       if (openState?.draft) lines.push(`The preview you had open (${openState.draft.label}) was not kept.`);
       keepReport.current = true;
       setReport({ tone: 'done', lines });
-      day.setDate(incoming.horizon.date);
+      if (live.current.date === incoming.horizon.date) day.reload();
+      else day.setDate(incoming.horizon.date);
     })(),
     importIcs: (file: File) => void (async () => {
       if (!state) return;
@@ -229,7 +231,7 @@ export function App() {
         {phase.kind === 'unreadable' && (
           <div className="empty" role="alert" data-testid="unreadable">
             <p className="block-title">This day could not be read</p>
-            <p>{phase.error.kind === 'newer-schema' ? `It was saved by a newer version of this app (format ${phase.error.found}). Nothing has been changed.` : phase.error.kind === 'corrupt' ? `What is stored for this day is damaged (${phase.error.detail}). Nothing has been overwritten; import an exported copy to replace it.` : `Storage did not answer (${phase.error.detail}).`}</p>
+            <p>{phase.error.kind === 'newer-schema' ? `It was saved by a newer version of this app (format ${phase.error.found}). Nothing has been changed.` : phase.error.kind === 'corrupt' ? `What is stored for this day is damaged (${phase.error.detail}). Nothing has been overwritten; import an exported copy to replace it.` : phase.error.kind === 'unavailable' ? `Storage did not answer (${phase.error.detail}).` : 'It was changed in another tab while loading. Reload the page.'}</p>
             <label className="btn">Import day<input type="file" className="sr-only" accept="application/json,.json" data-testid="import-json-unreadable" onChange={(e) => { const f = e.target.files?.[0]; if (f) files.importJson(f); e.target.value = ''; }} /></label>
             {report && <ul className="problems" role="status">{report.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
           </div>

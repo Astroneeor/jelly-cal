@@ -1,4 +1,4 @@
--- Independent review (gate 4). NOT run by scripts/pgtest.sh.
+-- Independent review (gate 4). [Now run by scripts/pgtest.sh between the shim and the migration.]
 -- Models what a real Supabase project already has before any migration: default privileges that
 -- grant ALL on new public tables/functions to anon and authenticated (Supabase's stock setup).
 -- Run order on a throwaway postgres:16-alpine (see review-10-privileges.sql header):

@@ -22,6 +22,8 @@ export interface SyncTransport {
 }
 
 export interface AccountSync extends SyncPort {
+  /** The signed-in user id, or null. Sync bases are kept per account: one account's base is never used for another's push. */
+  account(): string | null;
   refresh(): Promise<void>;
   signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; detail: string }>;
   signUp(email: string, password: string): Promise<{ ok: true; needsConfirmation: boolean } | { ok: false; detail: string }>;
@@ -36,6 +38,7 @@ const BAD_REMOTE = 'The server sent a schedule this app cannot read.';
 export function createSync(transport: SyncTransport): AccountSync {
   let state: SyncState = 'signed-out';
   let signedIn = false;
+  let userId: string | null = null;
   const listeners = new Set<(s: SyncState) => void>();
   const set = (s: SyncState): void => {
     if (s === state) return;
@@ -55,6 +58,7 @@ export function createSync(transport: SyncTransport): AccountSync {
     try {
       const s = await transport.session();
       signedIn = s !== null;
+      userId = s?.userId ?? null;
       if (state === 'conflict' && signedIn) return;
       settle();
     } catch {
@@ -125,6 +129,7 @@ export function createSync(transport: SyncTransport): AccountSync {
 
   return {
     state: () => state,
+    account: () => (signedIn ? userId : null),
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -141,6 +146,7 @@ export function createSync(transport: SyncTransport): AccountSync {
         /* local sign-out below still applies */
       }
       signedIn = false;
+      userId = null;
       set('signed-out');
     },
     clearConflict() {

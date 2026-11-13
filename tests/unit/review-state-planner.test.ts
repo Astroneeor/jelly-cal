@@ -88,9 +88,12 @@ describe('review: undo/redo must never rewrite real history', () => {
 describe('review: undo history across reload', () => {
   it('R4 after a reload, a clock-only (tick) revision is not an undo step', () => {
     // Exactly what useDay does: every committed revision goes to the store; on load the log becomes the undo stack.
+    // [coder fix R5: commit now takes the stored revision it is based on (compare-and-swap); no kinds passed here,
+    //  so this exercises the kind inference used for logs written before kinds were stored.]
     const store = createMemoryStore();
     let s = initialState(fixtureDoc, 80);
-    const save = async (d: ScheduleDoc) => { const r = await store.commit(d); expect(r.ok).toBe(true); };
+    let storedRev = 0;
+    const save = async (d: ScheduleDoc) => { const r = await store.commit(d, { expected: storedRev }); expect(r.ok).toBe(true); storedRev = d.revision; };
     return (async () => {
       await save(s.committed); // rev 1
       s = reduce(s, { type: 'propose', label: 'Gym moved', subjectId: 'a-gym', edit: edits.moveAnchor('a-gym', 570), hold: true });
@@ -117,15 +120,17 @@ describe('review: local store revision check is a number comparison, not a linea
   it('R5 two tabs: a stale tab\'s second edit silently overwrites the other tab\'s saved edit', async () => {
     const store = createMemoryStore();
     const base = initialState(fixtureDoc, 80);
-    expect((await store.commit(base.committed)).ok).toBe(true); // rev 1, both tabs load it
+    // [coder fix R5: each tab passes the stored revision it last saw (useDay's compare-and-swap base); B's stays 1
+    //  because B's write of rev 2 was refused, exactly as useDay only advances it on a confirmed write.]
+    expect((await store.commit(base.committed, { expected: 0 })).ok).toBe(true); // rev 1, both tabs load it
     let tabA = base;
     let tabB = base;
     tabA = apply(tabA, { type: 'propose', label: 'A moves gym', subjectId: 'a-gym', edit: edits.moveAnchor('a-gym', 540), hold: true });
-    expect((await store.commit(tabA.committed)).ok).toBe(true); // rev 2 = A's edit, saved
+    expect((await store.commit(tabA.committed, { expected: 1 })).ok).toBe(true); // rev 2 = A's edit, saved
     tabB = apply(tabB, { type: 'propose', label: 'B mode', subjectId: null, edit: edits.setMode('target') });
-    expect((await store.commit(tabB.committed)).ok).toBe(false); // rev 2 refused: shown as a save error
+    expect((await store.commit(tabB.committed, { expected: 1 })).ok).toBe(false); // rev 2 refused: shown as a save error
     tabB = apply(tabB, { type: 'propose', label: 'B breaks', subjectId: null, edit: edits.setBreakFloor(5) });
-    const w = await store.commit(tabB.committed); // rev 3 built on rev 1
+    const w = await store.commit(tabB.committed, { expected: 1 }); // rev 3 built on rev 1
     const stored = await store.load(fixtureDoc.id);
     // Never last-write-wins silently: either the write is refused, or A's saved edit is still there.
     const aSurvived = stored.ok && stored.value!.anchors.find((a) => a.id === 'a-gym')!.startMin === 540;
