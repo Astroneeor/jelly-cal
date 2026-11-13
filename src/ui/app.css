@@ -7,6 +7,9 @@ ul, ol { list-style: none; }
 fieldset { border: 0; min-width: 0; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* QA 04: Tab reaches the calendar-picker button inside a date/time field, where the host input matches
+   neither :focus nor :focus-visible and the ring vanished. Text-entry controls ring on any focus within. */
+input:not([type=radio]):not([type=checkbox]):not([type=file]):focus-within, select:focus, textarea:focus { outline: 3px solid var(--ink); outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- layout ---------- */
