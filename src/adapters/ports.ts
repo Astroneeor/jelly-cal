@@ -7,7 +7,7 @@
  *
  * Both are the same bundle; the sync adapter is chosen at runtime from public env config.
  */
-import type { Anchor, IanaZone, ScheduleDoc } from '../domain/types';
+import type { Anchor, Horizon, ScheduleDoc } from '../domain/types';
 
 export type StoreError =
   | { readonly kind: 'unavailable'; readonly detail: string } // private mode, blocked, quota
@@ -57,14 +57,24 @@ export interface IcsIssue {
   readonly detail: string;
 }
 
+export interface IcsImport {
+  readonly anchors: readonly Anchor[];
+  readonly issues: readonly IcsIssue[];
+  readonly skipped: { readonly outsideDay: number; readonly ownBlocks: number };
+}
+
 /** Calendar exchange. ICS is the only enabled implementation; unsupported constructs are reported, not guessed. */
 export interface CalendarPort {
   readonly id: 'ics' | 'google';
   readonly enabled: boolean;
   /** Why the adapter is off, shown next to the disabled control. */
   readonly disabledReason?: string;
-  /** Never rejects for bad input: unreadable events come back as `issues`. */
-  importAnchors(source: string, day: { date: string; zone: IanaZone }): Promise<{ anchors: readonly Anchor[]; issues: readonly IcsIssue[] }>;
+  /**
+   * Never rejects for bad input: unreadable events come back as `issues`. Events are converted to
+   * minutes on the given day window and clipped to it. `skipped` counts readable events that were
+   * deliberately not imported: wholly outside the window, or flexible blocks from our own export.
+   */
+  importAnchors(source: string, day: Omit<Horizon, 'nowMin'>): Promise<IcsImport>;
   /** Pure serialisation of a valid document. */
   exportDay(doc: ScheduleDoc): Promise<string>;
 }

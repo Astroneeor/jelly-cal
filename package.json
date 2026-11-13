@@ -3,7 +3,9 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12 <23" },
+  "engines": {
+    "node": ">=22.12 <23"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -11,11 +13,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:rls": "bash scripts/pgtest.sh",
     "check:discover": "node scripts/validate-discovery.mjs",
     "check:design": "node scripts/validate-design.mjs",
     "capture:specimen": "node scripts/capture-specimen.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.0",
+    "idb": "8.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -25,6 +30,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "fake-indexeddb": "6.2.8",
     "fast-check": "4.10.2",
     "typescript": "7.0.2",
     "vite": "8.3.8",
