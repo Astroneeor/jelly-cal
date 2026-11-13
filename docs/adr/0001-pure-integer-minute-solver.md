@@ -21,6 +21,7 @@ SPEC requires a deterministic scheduling engine, not an LLM. ACCEPTANCE requires
   - Within a gap, blocks are laid out in the same total order, packed toward the start of the gap.
 - **Spare pass**, per gap, on what the placement pass left unreserved:
   - `proportional`: water-fill by `weight` among the tasks placed in that gap, capped at each task's `maxMin` (counting its time in other gaps); capped tasks drop out and the remainder is re-shared.
+  - `proportional`, amended in QA 04: an open gap where nothing was placed is then shared by weight among *splittable* tasks with weight above 0 that are under `maxMin`, already have a piece, and may use that gap (respecting assigned gaps, order constraints, chunk size and break floors). Before this amendment such a gap stayed free while a weighted task was under its maximum, which contradicted SPEC ("extra time distributed by weight within bounds"). Contiguous tasks never gain a second piece.
   - `target` and `overflow`: nothing is distributed.
   - What is still unreserved is returned as a `free` interval of kind `free`. Durations are never negative and never pushed past a bound.
 - The result accounts for every minute from `nowMin` to the end: anchor, allocation, break or free.
