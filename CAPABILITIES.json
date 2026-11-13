@@ -1,0 +1,66 @@
+{
+  "lane": "jelly-timeline",
+  "audited_on": "2026-11-12",
+  "host": { "os": "linux", "kernel": "7.0.0-42-generic", "arch": "x86_64", "cpus": 20, "ram_gb": 31, "disk_free_gb_at_audit": 27 },
+  "tools": {
+    "node": { "available": true, "version": "22.23.4" },
+    "npm": { "available": true, "version": "12.1.0" },
+    "git": { "available": true, "version": "2.43.0" },
+    "docker": { "available": true, "version": "29.9.3", "daemon_reachable": true },
+    "docker_compose": { "available": true, "version": "5.7.0" },
+    "python3": { "available": true, "version": "3.12.3" },
+    "gh": { "available": true, "version": "2.45.0" },
+    "jq": { "available": true, "version": "1.7" },
+    "playwright_chromium_headless_shell": { "available": true, "version": "158.0.8127.18", "location": "user cache, no system install" },
+    "firefox": { "available": false, "note": "snap binary present but fails to start in this session" },
+    "system_chromium_or_chrome": { "available": false },
+    "pnpm": { "available": false },
+    "yarn": { "available": false },
+    "bun": { "available": false },
+    "psql": { "available": false },
+    "supabase_cli": { "available": false },
+    "wrangler": { "available": false },
+    "xvfb": { "available": false }
+  },
+  "pinned_dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.8",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0",
+    "fast-check": "4.10.2",
+    "@playwright/test": "1.65.0",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0"
+  },
+  "local_docker_images": ["postgres:16-alpine", "postgres:15-alpine", "supabase/postgres:17.6.1.136"],
+  "auth_present": {
+    "SUPABASE_URL": false,
+    "SUPABASE_ANON_KEY": false,
+    "SUPABASE_SERVICE_ROLE_KEY": false,
+    "SUPABASE_ACCESS_TOKEN": false,
+    "GOOGLE_CLIENT_ID": false,
+    "COOLIFY_TOKEN": false,
+    "CLOUDFLARE_API_TOKEN": false
+  },
+  "gui": { "display": false, "wayland": false, "headless_browser": true, "headed_browser": false, "screenshots_possible": true },
+  "runtime": {
+    "host_timezone": "America/Edmonton",
+    "icu": "78.3",
+    "temporal_api": false,
+    "intl_supported_values_of": true,
+    "dst_23h_25h_days_observable": true
+  },
+  "network": { "npm_registry_reachable": true, "ports_reserved_by_lane": [5183, 4183], "host_port_5432_in_use": true },
+  "unknowns": [
+    "Coolify version, topology and free ports on the deployment target",
+    "Whether a staging Supabase project exists or may be provisioned",
+    "Google OAuth client configuration",
+    "Cloudflare zone and Access configuration",
+    "Behaviour in WebKit and Firefox engines and on real mobile devices",
+    "TypeScript 7 compatibility with type packages of dependencies not yet installed",
+    "Resource contention from the other lanes running concurrently"
+  ]
+}
