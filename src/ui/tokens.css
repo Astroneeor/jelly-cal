@@ -1,0 +1,75 @@
+/*
+ * Jelly Timeline design tokens (single source of truth; scripts/validate-design.mjs
+ * parses this file and measures the contrast pairs listed in DESIGN-DECISIONS.md).
+ * Colour roles: paper = ground, ink = text and fixed structure, sage = elastic work,
+ * coral = "live or changing" only (now marker, pending deltas, collisions).
+ */
+:root {
+  /* colour */
+  --paper: #F4F0E7;
+  --paper-deep: #E8E2D3;
+  --paper-raised: #FBF9F4;
+  --ink: #202825;
+  --ink-soft: #4B5450;
+  --ink-faint: #666E69;
+  --rule: #CFC8B8;
+  --sage: #8CA98B;
+  --sage-wash: #D9E3D4;
+  --sage-deep: #3F5A40;
+  --coral: #E47B65;
+  --coral-wash: #F8DDD4;
+  --coral-deep: #9C3B27;
+
+  /* type: three system stacks, no remote fonts */
+  --font-sans: "Ubuntu Sans", Ubuntu, Seravek, "Gill Sans Nova", Calibri, "Source Sans 3", "DejaVu Sans", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", Georgia, serif;
+  --font-mono: ui-monospace, "Ubuntu Sans Mono", "Ubuntu Mono", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-display: 2.75rem;
+
+  /* space: 4/8-derived */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* shape: rigidity is carried by corners */
+  --radius-anchor: 3px;
+  --radius-jelly: 18px;
+  --radius-pill: 999px;
+  --hit-min: 44px;
+
+  /* motion */
+  --dur-quick: 140ms;
+  --dur-jelly: 520ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* damped spring, about 6% overshoot, one visible rebound */
+  --ease-jelly: linear(0, 0.2 7%, 0.58 17%, 0.88 27%, 1.03 37%, 1.06 45%, 1.045 55%, 1.012 68%, 0.996 82%, 1);
+  --stagger: 36ms;
+
+  /* ribbon geometry */
+  --rail-w: 56px;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --rail-w: 44px;
+    --text-display: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-quick: 0ms;
+    --dur-jelly: 0ms;
+    --stagger: 0ms;
+  }
+}

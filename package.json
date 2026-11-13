@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check:discover": "node scripts/validate-discovery.mjs"
+    "check:discover": "node scripts/validate-discovery.mjs",
+    "check:design": "node scripts/validate-design.mjs",
+    "capture:specimen": "node scripts/capture-specimen.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

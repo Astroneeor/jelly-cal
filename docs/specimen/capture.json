@@ -1,0 +1,139 @@
+{
+  "capturedWith": "chromium headless 158.0.8127.18",
+  "url": "/specimen.html",
+  "sourceHash": "59f0fcc336b63cb894325c25c610c1ea2cd82410ec87ca5ac92caa256d54837b",
+  "shots": [
+    {
+      "file": "desktop-1440-base.png",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "desktop-1440-full.png",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": true,
+      "errors": [],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "desktop-1440-preview.png",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "desktop-1440-preview-reduced-motion.png",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "reducedMotion": "reduce",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0s, 0s"
+    },
+    {
+      "file": "phone-390-base.png",
+      "viewport": "390x844",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "phone-390-full.png",
+      "viewport": "390x844",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": true,
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "phone-390-preview.png",
+      "viewport": "390x844",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "phone-390-drawer.png",
+      "viewport": "390x844",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "tablet-768-base.png",
+      "viewport": "768x1024",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 768,
+      "clientWidth": 768,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "desktop-1440-zoom-200.png",
+      "viewport": "1440x900",
+      "zoom": 2,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 720,
+      "clientWidth": 720,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    },
+    {
+      "file": "desktop-1440-states.png",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "reducedMotion": "no-preference",
+      "fullPage": false,
+      "errors": [],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "sans": "\"Ubuntu Sans\"",
+      "jellyDuration": "0.52s, 0.52s"
+    }
+  ]
+}
