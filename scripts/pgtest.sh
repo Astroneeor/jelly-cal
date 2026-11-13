@@ -73,5 +73,7 @@ if [ "$have" != "6" ]; then
   echo "FAIL: re-applied migration produced $have tables, expected 6." >&2
   exit 1
 fi
+# Needs empty tables: runs on the freshly re-applied migration, after the rollback emptied everything.
+echo "== security definer re-review tests (fresh tables)"; psql_file "$TESTS/rereview-20-definer.sql"
 
 echo "RLS TESTS PASSED"
