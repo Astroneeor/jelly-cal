@@ -28,11 +28,13 @@ export const STALE_TEXT = 'This day was changed in another tab or window, so thi
 
 /**
  * A refused (stale) save that is only the clock freezing a block, with nothing the user did queued
- * after it and no preview open, loses nothing by reloading the day from storage: the other tab's
- * copy is taken and the clock settles it again. Anything else stops saving and says so (STALE_TEXT).
+ * after it, no preview open, and no earlier write of the user's already refused for this day, loses
+ * nothing by reloading the day from storage: the other tab's copy is taken and the clock settles it
+ * again. Anything else stops saving and says so (STALE_TEXT); in particular a refused edit is never
+ * discarded by a later tick's reload.
  */
-export function reloadsOnStale(entry: { kind: RevisionKind; revision: number }, queuedRevision: number | null, drafting: boolean): boolean {
-  return entry.kind === 'tick' && queuedRevision === entry.revision && !drafting;
+export function reloadsOnStale(entry: { kind: RevisionKind; revision: number }, queuedRevision: number | null, drafting: boolean, userWriteRefused = false): boolean {
+  return entry.kind === 'tick' && queuedRevision === entry.revision && !drafting && !userWriteRefused;
 }
 
 export function useDay() {
@@ -52,6 +54,8 @@ export function useDay() {
   const stored = useRef(new Map<string, number>());
   /** Highest revision of the open day already handed to the write queue. */
   const queued = useRef<{ id: string; revision: number } | null>(null);
+  // Day ids whose user write was refused as stale since the day was last shown: no automatic reload for them.
+  const refusedUser = useRef<Set<string>>(new Set());
   const writes = useRef<Promise<void>>(Promise.resolve());
   /** Bumped whenever the open document is replaced; a load that started earlier must not land on top. */
   const generation = useRef(0);
@@ -88,6 +92,7 @@ export function useDay() {
   /** Make `doc` the open document, known to be stored at `storedRevision` (null: not stored yet). */
   const show = useCallback((next: PlannerState, storedRevision: number | null) => {
     const id = next.committed.id;
+    refusedUser.current.delete(id);
     if (storedRevision === null) stored.current.delete(id);
     else stored.current.set(id, storedRevision);
     queued.current = storedRevision === null ? null : { id, revision: storedRevision };
@@ -154,10 +159,11 @@ export function useDay() {
           setSaveError((e) => (e?.id === doc.id ? null : e));
           setSavedAt((p) => (p && p.id === doc.id && p.revision >= doc.revision ? p : { id: doc.id, revision: doc.revision }));
         } else if (r.error.kind === 'stale' && dayId(live.current.date) === doc.id && queued.current?.id === doc.id
-          && reloadsOnStale({ kind: entry.kind, revision: doc.revision }, queued.current.revision, live.current.drafting)) {
+          && reloadsOnStale({ kind: entry.kind, revision: doc.revision }, queued.current.revision, live.current.drafting, refusedUser.current.has(doc.id))) {
           // Another tab saved this day first and this tab only had a clock tick to write: take theirs.
           setReloads((n) => n + 1);
         } else {
+          if (r.error.kind === 'stale' && entry.kind !== 'tick') refusedUser.current.add(doc.id);
           setSaveError({ id: doc.id, text: r.error.kind === 'stale' ? STALE_TEXT : r.error.kind === 'unavailable' ? r.error.detail : 'This change could not be written to storage.' });
         }
       });

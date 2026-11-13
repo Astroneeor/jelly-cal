@@ -22,12 +22,15 @@ export async function pushDay(store: ScheduleStore, sync: AccountPort, doc: Sche
   // The sync base is shared by every tab of this browser, so only the newest copy saved on this
   // device may be pushed on it: a tab still showing an older revision would otherwise put older
   // content on the server over newer content another tab already sent.
+  // The base is read BEFORE the local check: a tab that saves and syncs after this read advances the
+  // server past this base, so this push comes back as a conflict; one that saves before the check
+  // makes this tab stale-local. Either way no older content is accepted over newer.
+  const stored = await store.getSyncBase(account, doc.id);
   const local = await store.load(doc.id);
   if (!local.ok) return { kind: 'rejected', detail: 'This day could not be read back from this device’s storage, so it was not synced.' };
   if (local.value !== null && (local.value.revision !== doc.revision || !sameDocContent(local.value, doc))) {
     return { kind: 'stale-local', stored: local.value.revision };
   }
-  const stored = await store.getSyncBase(account, doc.id);
   const base = stored.ok && stored.value !== null ? stored.value : 0;
   // Already on the server: this exact local revision was accepted (or found identical) at this base.
   const synced = await store.getSyncedLocal(account, doc.id);

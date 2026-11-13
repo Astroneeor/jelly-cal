@@ -33,7 +33,14 @@ export interface Notice { readonly tone: 'done' | 'refused'; readonly text: stri
  * recorded since. `replace`: a whole document arrived from outside (import, "take theirs"), so undo
  * restores `before` exactly, with its own history only.
  */
-export interface UndoStep { readonly before: ScheduleDoc; readonly after: ScheduleDoc; readonly kind: 'edit' | 'replace' }
+/**
+ * For a replace step: the history each side brought with it at the moment of the original
+ * replacement (block keys in one side's past and not the other's). Fixed for the step's life, so
+ * blocks recorded later (by the clock or by marking) are never mistaken for a side's own history,
+ * however many times the step is undone and redone, in this session or rebuilt from the log.
+ */
+export interface ReplaceOwn { readonly before: readonly string[]; readonly after: readonly string[] }
+export interface UndoStep { readonly before: ScheduleDoc; readonly after: ScheduleDoc; readonly kind: 'edit' | 'replace'; readonly own?: ReplaceOwn }
 /** A committed revision and why it exists. Persisted beside each revision so a reload rebuilds the same undo history. */
 export interface JournalEntry { readonly doc: ScheduleDoc; readonly kind: RevisionKind }
 export interface PlannerState {
@@ -177,8 +184,14 @@ function applyStep(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc, rem
  *    minutes that passed while that plan was not the one running.
  * Blocks of `from`'s own history (what the replaced document brought with it) are not kept.
  */
-function applyReplace(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc): { doc: ScheduleDoc; notes: string[] } {
-  const fromKeys = new Set(pastOf(from).map(blockKey));
+export function replaceOwn(before: ScheduleDoc, after: ScheduleDoc): ReplaceOwn {
+  const b = new Set(pastOf(before).map(blockKey));
+  const a = new Set(pastOf(after).map(blockKey));
+  return { before: [...b].filter((k) => !a.has(k)), after: [...a].filter((k) => !b.has(k)) };
+}
+
+function applyReplace(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc, fromOwn: readonly string[]): { doc: ScheduleDoc; notes: string[] } {
+  const fromKeys = new Set(fromOwn);
   const since = pastOf(current).filter((a) => !fromKeys.has(blockKey(a)));
   const past: Allocation[] = [...since];
   const notes: string[] = [];
@@ -197,8 +210,9 @@ function applyReplace(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc):
 }
 
 function replay(step: UndoStep, current: ScheduleDoc, direction: 'undo' | 'redo', nowMin: Minutes | null): { doc: ScheduleDoc; notes: string[] } {
+  const own = step.own ?? replaceOwn(step.before, step.after);
   const r = step.kind === 'replace'
-    ? (direction === 'undo' ? applyReplace(current, step.after, step.before) : applyReplace(current, step.before, step.after))
+    ? (direction === 'undo' ? applyReplace(current, step.after, step.before, own.after) : applyReplace(current, step.before, step.after, own.before))
     : (direction === 'undo' ? applyStep(current, step.after, step.before, false) : applyStep(current, step.before, step.after, true));
   return { doc: settle(r.doc, nowMin), notes: r.notes };
 }
@@ -232,9 +246,10 @@ export function stacksFromLog(log: readonly { readonly doc: ScheduleDoc; readonl
     const prev = log[i - 1]!.doc;
     const cur = log[i]!.doc;
     const kind = log[i]!.kind ?? inferKind(prev, cur);
-    if (kind === 'edit' || kind === 'replace') { undo.push({ before: prev, after: cur, kind }); redo = []; }
-    else if (kind === 'undo') { const s = undo.pop(); if (s) redo.push({ before: s.before, after: prev, kind: s.kind }); }
-    else if (kind === 'redo') { const s = redo.pop(); if (s) undo.push({ before: s.before, after: cur, kind: s.kind }); }
+    if (kind === 'edit') { undo.push({ before: prev, after: cur, kind }); redo = []; }
+    else if (kind === 'replace') { undo.push({ before: prev, after: cur, kind, own: replaceOwn(prev, cur) }); redo = []; }
+    else if (kind === 'undo') { const s = undo.pop(); if (s) redo.push({ before: s.before, after: prev, kind: s.kind, ...(s.own ? { own: s.own } : {}) }); }
+    else if (kind === 'redo') { const s = redo.pop(); if (s) undo.push({ before: s.before, after: cur, kind: s.kind, ...(s.own ? { own: s.own } : {}) }); }
     else if (kind === 'open') { undo = []; redo = []; }
   }
   return { undo: undo.slice(-UNDO_LIMIT), redo: redo.slice(-UNDO_LIMIT) };
@@ -296,7 +311,7 @@ function commit(state: PlannerState, doc: ScheduleDoc, text: string, kind: 'edit
   const committed = { ...settle(doc, state.nowMin), revision: state.committed.revision + 1 };
   return {
     ...state, committed, draft: null,
-    undo: [...state.undo, { before: state.committed, after: committed, kind }].slice(-UNDO_LIMIT), redo: [],
+    undo: [...state.undo, kind === 'replace' ? { before: state.committed, after: committed, kind, own: replaceOwn(state.committed, committed) } : { before: state.committed, after: committed, kind }].slice(-UNDO_LIMIT), redo: [],
     notice: { tone: 'done', text, canUndo: true }, journal: journaled(state, committed, kind),
   };
 }
@@ -357,7 +372,7 @@ export function reduce(state: PlannerState, action: Action): PlannerState {
       const r = replay(step, state.committed, 'undo', state.nowMin);
       const committed = { ...r.doc, revision: state.committed.revision + 1 };
       return {
-        ...state, committed, undo: state.undo.slice(0, -1), redo: [...state.redo, { before: step.before, after: state.committed, kind: step.kind }],
+        ...state, committed, undo: state.undo.slice(0, -1), redo: [...state.redo, { before: step.before, after: state.committed, kind: step.kind, ...(step.own ? { own: step.own } : {}) }],
         notice: { tone: 'done', text: ['Undone. The day is back to how it was before that change.', ...r.notes].join(' '), canUndo: false },
         journal: journaled(state, committed, 'undo'),
       };
@@ -368,7 +383,7 @@ export function reduce(state: PlannerState, action: Action): PlannerState {
       const r = replay(step, state.committed, 'redo', state.nowMin);
       const committed = { ...r.doc, revision: state.committed.revision + 1 };
       return {
-        ...state, committed, redo: state.redo.slice(0, -1), undo: [...state.undo, { before: step.before, after: committed, kind: step.kind }],
+        ...state, committed, redo: state.redo.slice(0, -1), undo: [...state.undo, { before: step.before, after: committed, kind: step.kind, ...(step.own ? { own: step.own } : {}) }],
         notice: { tone: 'done', text: ['Redone.', ...r.notes].join(' '), canUndo: true },
         journal: journaled(state, committed, 'redo'),
       };
