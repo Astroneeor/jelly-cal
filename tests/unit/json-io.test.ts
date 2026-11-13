@@ -223,3 +223,21 @@ describe('hostile input', () => {
     expect(importDoc('﻿' + exportDoc(doc())).ok).toBe(true);
   });
 });
+
+describe('strict instants and revision bounds', () => {
+  const withHorizon = (startInstant: string, endInstant = '2026-11-13T04:00:00Z') => ({ ...doc(), horizon: { ...doc().horizon, startInstant, endInstant } });
+  it('accepts Z instants with optional seconds and milliseconds', () => {
+    expect(validateDoc(withHorizon('2026-11-12T12:00Z')).ok).toBe(true);
+    expect(validateDoc(withHorizon('2026-11-12T12:00:00.000Z')).ok).toBe(true);
+  });
+  it('rejects lower-case z, impossible calendar fields and offsets', () => {
+    for (const s of ['2026-11-12T12:00:00z', '2026-11-12T12:00:00-05:00', '2026-11-12 12:00:00Z', '2026-11-12T24:00:00Z', '+002026-11-12T12:00:00Z']) {
+      expect(validateDoc(withHorizon(s)).ok, s).toBe(false);
+    }
+    expect(validateDoc(withHorizon('2026-02-28T12:00:00Z', '2026-02-30T12:00:00Z')).ok).toBe(false); // Date.parse rolls this into March
+  });
+  it('revision must be a safe whole number of at least 1', () => {
+    for (const revision of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 2, Infinity, '2']) expect(validateDoc({ ...doc(), revision }).ok, String(revision)).toBe(false);
+    expect(validateDoc({ ...doc(), revision: Number.MAX_SAFE_INTEGER }).ok).toBe(true);
+  });
+});

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { googleCalendar } from '../../src/adapters/calendar-google';
-import { icsCalendar } from '../../src/adapters/calendar-ics';
+import { icsCalendar, MAX_ISSUES } from '../../src/adapters/calendar-ics';
 import type { Horizon, ScheduleDoc } from '../../src/domain/types';
 import { buildHorizon } from '../../src/time/zone';
 
@@ -247,5 +247,54 @@ describe('Google stub', () => {
     expect(googleCalendar.disabledReason).toBe('Google Calendar needs OAuth to be configured on a server. Use ICS import and export instead.');
     expect(await googleCalendar.importAnchors(fixture('utc'), toronto)).toEqual({ anchors: [], issues: [], skipped: { outsideDay: 0, ownBlocks: 0 } });
     expect(await googleCalendar.exportDay({} as ScheduleDoc)).toBe('');
+  });
+});
+
+describe('ICS import: event status, durations, ids and report size', () => {
+  const utcDay = build('2026-11-13', 'UTC');
+  const cal = (...events: string[][]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+
+  it('a transparent (free-time) event is reported, not imported as a fixed point', async () => {
+    const r = await icsCalendar.importAnchors(cal(['UID:t1', 'DTSTART:20261113T090000Z', 'DTEND:20261113T100000Z', 'SUMMARY:Focus hint', 'TRANSP:TRANSPARENT']), utcDay);
+    expect(r.anchors).toEqual([]);
+    expect(r.issues.map((i) => i.detail)).toEqual(['"Focus hint" is marked as free time (transparent), so it is not a fixed point.']);
+  });
+
+  it('a cancelled event is reported by name; an opaque, confirmed one is imported', async () => {
+    const r = await icsCalendar.importAnchors(cal(
+      ['UID:c1', 'DTSTART:20261113T090000Z', 'DTEND:20261113T100000Z', 'SUMMARY:Old sync', 'STATUS:CANCELLED'],
+      ['UID:c2', 'DTSTART:20261113T110000Z', 'DTEND:20261113T120000Z', 'SUMMARY:New sync', 'STATUS:CONFIRMED', 'TRANSP:OPAQUE'],
+    ), utcDay);
+    expect(shape(r)).toEqual([['New sync', 660, 720]]);
+    expect(r.issues.map((i) => i.detail)).toEqual(['"Old sync" is cancelled, so it is not a fixed point.']);
+  });
+
+  it('DURATION: hours are exact across spring-forward, weeks are nominal', async () => {
+    const ny = { ...build('2026-03-07', 'America/New_York'), lengthMin: 3000, endInstant: '2026-03-09T09:00:00Z' };
+    const hours = await icsCalendar.importAnchors(cal(['UID:h', 'DTSTART;TZID=America/New_York:20260307T120000', 'DURATION:PT24H', 'SUMMARY:H']), ny);
+    expect(hours.anchors[0]!.endMin - hours.anchors[0]!.startMin).toBe(24 * 60);
+    const mixed = await icsCalendar.importAnchors(cal(['UID:m', 'DTSTART;TZID=America/New_York:20260307T120000', 'DURATION:P1DT1H', 'SUMMARY:M']), ny);
+    expect(mixed.anchors[0]!.endMin - mixed.anchors[0]!.startMin).toBe(24 * 60); // 23 h nominal day + 1 h
+    const week = { ...build('2026-03-02', 'America/New_York'), lengthMin: 2160 };
+    const w = await icsCalendar.importAnchors(cal(['UID:w', 'DTSTART;TZID=America/New_York:20260302T120000', 'DURATION:P1W', 'SUMMARY:W']), week);
+    expect(w.anchors[0]!.startMin).toBe(720); // clipped at the window end, but parsed without an issue
+    expect(w.issues).toEqual([]);
+    const utc = await icsCalendar.importAnchors(cal(['UID:u', 'DTSTART:20261113T010000Z', 'DURATION:P1D', 'SUMMARY:U']), { ...utcDay, lengthMin: 2160 });
+    expect(utc.anchors[0]!.endMin - utc.anchors[0]!.startMin).toBe(1440);
+  });
+
+  it('identical UID-less copies still get distinct, stable ids', async () => {
+    const ev = ['DTSTART:20261113T090000Z', 'DTEND:20261113T100000Z', 'SUMMARY:Standup'];
+    const a = await icsCalendar.importAnchors(cal(ev, ev, ev), utcDay);
+    const b = await icsCalendar.importAnchors(cal(ev, ev, ev), utcDay);
+    expect(new Set(a.anchors.map((x) => x.id)).size).toBe(3);
+    expect(a.anchors.map((x) => x.id)).toEqual(b.anchors.map((x) => x.id));
+  });
+
+  it('caps the issue list and says how many more there were', async () => {
+    const junk = 'BEGIN:VEVENT\r\nEND:VEVENT\r\n'.repeat(250);
+    const r = await icsCalendar.importAnchors(`BEGIN:VCALENDAR\r\n${junk}END:VCALENDAR`, utcDay);
+    expect(r.issues).toHaveLength(MAX_ISSUES + 1);
+    expect(r.issues[MAX_ISSUES]!.detail).toBe(`And ${250 - MAX_ISSUES} more events with problems, not listed one by one.`);
   });
 });

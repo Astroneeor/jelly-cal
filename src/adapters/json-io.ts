@@ -50,10 +50,22 @@ function validDate(s: unknown): s is string {
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+/**
+ * A UTC instant exactly as types.ts promises: ISO-8601 with a trailing Z. Zone-less strings
+ * (parsed in the HOST zone by Date.parse), offsets and RFC 2822 dates are refused, as are
+ * impossible calendar fields (Date.parse rolls 30 February into March).
+ */
+const INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z$/;
 function instant(s: unknown): number | null {
-  if (typeof s !== 'string' || s.length > 40) return null;
-  const t = Date.parse(s);
-  return Number.isNaN(t) ? null : t;
+  if (typeof s !== 'string') return null;
+  const m = INSTANT_RE.exec(s);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, se = '00'] = m;
+  const t = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(se));
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== Number(y) || back.getUTCMonth() !== Number(mo) - 1 || back.getUTCDate() !== Number(d)
+    || back.getUTCHours() !== Number(h) || back.getUTCMinutes() !== Number(mi) || back.getUTCSeconds() !== Number(se)) return null;
+  return Date.parse(s);
 }
 
 export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
@@ -70,7 +82,7 @@ export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
   const id = get(value, 'id');
   if (!isStr(id, 1, 100)) bad('id must be a non-empty string of at most 100 characters.');
   const revision = get(value, 'revision');
-  if (!isInt(revision) || revision < 1) bad('revision must be an integer of at least 1.');
+  if (!isInt(revision) || revision < 1 || revision > Number.MAX_SAFE_INTEGER) bad('revision must be a whole number from 1 to 9007199254740991.');
 
   // horizon
   let date = '';
