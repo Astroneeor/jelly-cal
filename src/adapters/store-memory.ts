@@ -37,6 +37,17 @@ export function createMemoryStore(): ScheduleStore {
       const log = logs.get(id) ?? [];
       return ok(log.slice().reverse().slice(0, Math.max(0, limit)).map(clone));
     },
+    async replaceUnreadable(doc) {
+      // Nothing in memory is ever unreadable; this is a plain write as the next revision.
+      const revision = (docs.get(doc.id)?.revision ?? 0) + 1;
+      const copy = clone({ ...doc, revision });
+      docs.set(doc.id, copy);
+      const log = logs.get(doc.id) ?? [];
+      log.push(clone(copy));
+      while (log.length > REVISION_LOG_LIMIT) log.shift();
+      logs.set(doc.id, log);
+      return ok(revision);
+    },
     async getSyncBase(id) {
       return ok(bases.get(id) ?? null);
     },

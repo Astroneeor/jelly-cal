@@ -23,6 +23,12 @@ export interface ScheduleStore {
   load(id: string): Promise<Result<ScheduleDoc | null, StoreError>>;
   /** Writes the document and appends it to the revision log in one transaction. */
   commit(doc: ScheduleDoc): Promise<Result<void, StoreError>>;
+  /**
+   * Explicit, user-chosen replacement of a record that cannot be read (corrupt or from a newer
+   * schema). The unreadable record is kept aside, never deleted, and `doc` is written as the next
+   * revision after whatever revision number the old record carried. Returns the revision written.
+   */
+  replaceUnreadable(doc: ScheduleDoc): Promise<Result<number, StoreError>>;
   /** Revision log backs undo/redo across reloads. Newest first. */
   revisions(id: string, limit: number): Promise<Result<readonly ScheduleDoc[], StoreError>>;
   /**

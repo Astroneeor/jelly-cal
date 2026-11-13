@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-sync/
 .env
 .env.*
 !.env.example

@@ -176,6 +176,13 @@ describe('semantic checks', () => {
     });
     expect(overlap.join(' ')).toMatch(/overlap/);
   });
+  it('an invalid task is one problem: its blocks and "after" links are not also reported as dangling', () => {
+    const p = mutate((v) => (tasks(v)[0]!['minMin'] = 999));
+    expect(p).toHaveLength(1);
+    expect(p[0]).toMatch(/tasks\[0\] needs integers/);
+    // A genuinely missing task is still caught.
+    expect(mutate((v) => (allocs(v)[0]!['taskId'] = 'ghost')).join(' ')).toMatch(/taskId does not match/);
+  });
   it('planned allocations may overlap frozen ones', () => {
     const v = asValue(doc());
     allocs(v)[1]!['startMin'] = 30;

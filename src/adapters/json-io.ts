@@ -147,6 +147,9 @@ export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
   // tasks
   const tasks: FlexTask[] = [];
   const taskIds = new Set<string>();
+  // Every id a task declares, even a task rejected for another reason: references to it are not a
+  // second, misleading problem ("does not match a task") when the task is right there but invalid.
+  const declaredTaskIds = new Set<string>();
   const afterMap = new Map<string, string[]>();
   const rt = get(value, 'tasks');
   if (!Array.isArray(rt)) bad('tasks must be an array.');
@@ -171,6 +174,7 @@ export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
         let ok = true;
         if (!isStr(tid, 1, 100)) (bad(`${p}.id must be a non-empty string.`), (ok = false));
         else if (taskIds.has(tid) || anchorIds.has(tid)) (bad(`${p}.id "${tid.slice(0, 40)}" is duplicated.`), (ok = false));
+        if (isStr(tid, 1, 100)) declaredTaskIds.add(tid);
         if (!isStr(title, 1, 120)) (bad(`${p}.title must be 1 to 120 characters.`), (ok = false));
         if (!isInt(min) || !isInt(target) || !isInt(max) || min < 1 || min > target || target > max || (horizonOk && max > L))
           (bad(`${p} needs integers with 1 <= minMin <= targetMin <= maxMin <= lengthMin.`), (ok = false));
@@ -208,7 +212,7 @@ export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
         if (!t || !t.after) continue;
         for (const ref of t.after) {
           if (ref === t.id) bad(`${p}.after cannot name the task itself.`);
-          else if (!taskIds.has(ref)) bad(`${p}.after names unknown task "${ref.slice(0, 40)}".`);
+          else if (!declaredTaskIds.has(ref)) bad(`${p}.after names unknown task "${ref.slice(0, 40)}".`);
         }
         afterMap.set(t.id, [...t.after]);
       }
@@ -250,7 +254,7 @@ export function validateDoc(value: unknown): Result<ScheduleDoc, ImportError> {
         let ok = true;
         if (!isStr(aid, 1, 100)) (bad(`${p}.id must be a non-empty string.`), (ok = false));
         else if (allocIds.has(aid)) (bad(`${p}.id "${aid.slice(0, 40)}" is duplicated.`), (ok = false));
-        if (typeof tid !== 'string' || !taskIds.has(tid)) (bad(`${p}.taskId does not match a task.`), (ok = false));
+        if (typeof tid !== 'string' || !declaredTaskIds.has(tid)) (bad(`${p}.taskId does not match a task.`), (ok = false));
         if (!isInt(s) || !isInt(e) || s < 0 || s >= e || (horizonOk && e > L)) (bad(`${p} needs integer minutes with 0 <= startMin < endMin <= lengthMin.`), (ok = false));
         if (typeof st !== 'string' || !(STATES as readonly string[]).includes(st)) (bad(`${p}.state is not recognised.`), (ok = false));
         if (!ok) return;

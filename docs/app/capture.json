@@ -1,0 +1,63 @@
+{
+  "capturedWith": "playwright chromium headless",
+  "shots": [
+    {
+      "file": "desktop-1440-start.png",
+      "width": 1440,
+      "height": 900,
+      "state": "no day yet: template chooser",
+      "errors": []
+    },
+    {
+      "file": "desktop-1440-day.png",
+      "width": 1440,
+      "height": 900,
+      "state": "study/gym template day, now 08:20",
+      "errors": []
+    },
+    {
+      "file": "desktop-1440-preview.png",
+      "width": 1440,
+      "height": 900,
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": []
+    },
+    {
+      "file": "desktop-1440-collision.png",
+      "width": 1440,
+      "height": 900,
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 1440
+    },
+    {
+      "file": "phone-390-start.png",
+      "width": 390,
+      "height": 844,
+      "state": "no day yet: template chooser",
+      "errors": []
+    },
+    {
+      "file": "phone-390-day.png",
+      "width": 390,
+      "height": 844,
+      "state": "study/gym template day, now 08:20",
+      "errors": []
+    },
+    {
+      "file": "phone-390-preview.png",
+      "width": 390,
+      "height": 844,
+      "state": "preview: Gym 17:00 -> 16:30 before keeping",
+      "errors": []
+    },
+    {
+      "file": "phone-390-collision.png",
+      "width": 390,
+      "height": 844,
+      "state": "preview: Gym dragged onto Dinner (collision, cannot keep)",
+      "errors": [],
+      "scrollWidth": 390
+    }
+  ]
+}

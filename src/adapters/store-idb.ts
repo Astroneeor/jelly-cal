@@ -7,7 +7,7 @@ import { createMemoryStore, REVISION_LOG_LIMIT } from './store-memory';
 interface JellyDB extends DBSchema {
   schedules: { key: string; value: ScheduleDoc };
   revisions: { key: [string, number]; value: ScheduleDoc };
-  meta: { key: string; value: number };
+  meta: { key: string; value: unknown };
 }
 type Db = IDBPDatabase<JellyDB>;
 
@@ -120,6 +120,19 @@ export async function openIdbStore(dbName = 'jelly-timeline'): Promise<Result<Sc
           cursor = await cursor.continue();
         }
         return { ok: true, value: out };
+      }),
+    replaceUnreadable: (doc) =>
+      guard<number>(async () => {
+        const tx = db.transaction(['schedules', 'revisions', 'meta'], 'readwrite');
+        const prev = (await tx.objectStore('schedules').get(doc.id)) as { revision?: unknown } | undefined;
+        const pr = prev !== undefined && typeof prev.revision === 'number' && Number.isInteger(prev.revision) && prev.revision > 0 ? prev.revision : 0;
+        const revision = pr + 1;
+        if (prev !== undefined) await tx.objectStore('meta').put(prev, `unreadable:${doc.id}:${pr}`);
+        const copy = structuredClone({ ...doc, revision });
+        await tx.objectStore('schedules').put(copy, doc.id);
+        await tx.objectStore('revisions').put(copy, [doc.id, revision]);
+        await tx.done;
+        return { ok: true, value: revision };
       }),
     getSyncBase: (id) =>
       guard(async () => {

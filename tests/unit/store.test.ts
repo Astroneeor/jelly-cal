@@ -138,6 +138,23 @@ describe('indexeddb store specifics', () => {
     raw2.close();
     expect(await s.commit(doc('weird', 5))).toMatchObject({ ok: false, error: { kind: 'corrupt' } });
   });
+  it('an unreadable record can be replaced only explicitly, and the old record is kept aside', async () => {
+    const name = freshName();
+    const s = val(await openIdbStore(name));
+    const raw = await openDB(name);
+    await raw.put('schedules', { ...doc('future', 6), schemaVersion: 3 }, 'future');
+    await raw.put('schedules', { id: 'weird', revision: 'x' }, 'weird');
+    raw.close();
+    expect(val(await s.replaceUnreadable(doc('future', 1)))).toBe(7);
+    expect(val(await s.load('future'))).toEqual(doc('future', 7));
+    expect(val(await s.revisions('future', 5))[0]).toEqual(doc('future', 7));
+    expect(val(await s.replaceUnreadable(doc('weird', 1)))).toBe(1);
+    expect(val(await s.load('weird'))).toEqual(doc('weird', 1));
+    const check = await openDB(name);
+    expect(await check.get('meta', 'unreadable:future:6')).toMatchObject({ schemaVersion: 3, revision: 6 });
+    expect(await check.get('meta', 'unreadable:weird:0')).toEqual({ id: 'weird', revision: 'x' });
+    check.close();
+  });
   it('a record from a newer schema yields newer-schema', async () => {
     const name = freshName();
     const s = val(await openIdbStore(name));

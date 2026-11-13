@@ -10,6 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "serve:syncfixture": "VITE_SUPABASE_URL=https://jelly-sync.invalid VITE_SUPABASE_ANON_KEY=public-anon-key-for-tests vite build --outDir dist-sync && vite preview --outDir dist-sync --host 127.0.0.1 --port 4184 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
