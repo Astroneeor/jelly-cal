@@ -1,0 +1,55 @@
+{
+  "tool": "playwright chromium headless",
+  "note": "agent walkthrough; not human user research",
+  "scenarios": [
+    {
+      "name": "keyboard-only: open app -> planned study/gym day -> preview Gym move -> keep -> undo",
+      "ok": true,
+      "problems": [],
+      "steps": [
+        {
+          "shot": "kbd-1440-first-day.png",
+          "state": "first planned day reached by keyboard",
+          "rationale": "one decision (template) with defaults filled in; ribbon is the first thing on screen"
+        },
+        {
+          "shot": "kbd-1440-preview.png",
+          "state": "Gym moved 30 min earlier by arrow keys; preview",
+          "rationale": "delta stated in words before anything is saved (reversible, clear status)"
+        }
+      ],
+      "keysToFirstPlannedDay": 10,
+      "msToFirstPlannedDay": 352,
+      "focusWithoutVisibleRing": [],
+      "totalKeys": 25,
+      "pageErrors": []
+    },
+    {
+      "name": "phone 390x844: start day -> open drawer -> read why a block sits where it does -> close",
+      "ok": true,
+      "problems": [],
+      "steps": [
+        {
+          "shot": "phone-390-first-day.png",
+          "state": "first planned day on a phone",
+          "rationale": "single day column; ledger is a bottom drawer"
+        },
+        {
+          "shot": "phone-390-why.png",
+          "state": "drawer open after selecting a block",
+          "rationale": "explanation is recognisable, not recalled; drawer keeps the ribbon in context"
+        }
+      ],
+      "tapsToFirstPlannedDay": 1,
+      "msToFirstPlannedDay": 265,
+      "scrollWidth": 390,
+      "visibleControlsUnder44px": [
+        "INPUT: 1x1",
+        "INPUT: 1x1"
+      ],
+      "taps": 2,
+      "pageErrors": []
+    }
+  ],
+  "passed": true
+}
