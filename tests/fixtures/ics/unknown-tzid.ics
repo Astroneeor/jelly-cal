@@ -1,0 +1,10 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Invented Fixture//EN
+BEGIN:VEVENT
+UID:win-1@example.invalid
+SUMMARY:Windows zone meeting
+DTSTART;TZID=Eastern Standard Time:20261112T090000
+DTEND;TZID=Eastern Standard Time:20261112T100000
+END:VEVENT
+END:VCALENDAR
