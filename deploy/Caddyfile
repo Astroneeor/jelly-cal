@@ -1,0 +1,54 @@
+# Jelly Timeline static server (ADR-0007, amended stage 06: Caddy instead of nginx because the
+# pinned caddy image was already on the build host and nothing had to be pulled).
+# Plain HTTP on :8080 inside the container; TLS terminates at Cloudflare/Coolify's proxy.
+# JELLY_CSP_CONNECT is the public Supabase origin baked into this build (empty for guest builds);
+# the Dockerfile sets it from the same build arg the bundle uses, after deploy/check-public-config.mjs.
+{
+	admin off
+	auto_https off
+	persist_config off
+	log {
+		output stdout
+		format console
+		level WARN
+	}
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {$JELLY_CSP_CONNECT}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Liveness: the process answers. Says nothing about Supabase (the browser talks to it directly).
+	handle /healthz {
+		header Cache-Control "no-store"
+		respond "ok" 200
+	}
+	# Readiness: the built app is actually present in the image.
+	handle /readyz {
+		header Cache-Control "no-store"
+		@ready file /index.html
+		respond @ready "ready" 200
+		respond "not ready: index.html missing" 503
+	}
+	# Hashed build output: cache forever.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	# Everything else: real file or the app shell (the app routes by #hash; this keeps deep links safe).
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

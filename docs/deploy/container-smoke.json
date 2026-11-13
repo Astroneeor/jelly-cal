@@ -1,0 +1,404 @@
+{
+  "started": "2026-11-13T09:06:42.775Z",
+  "variants": [
+    {
+      "name": "guest",
+      "args": [],
+      "checks": [
+        {
+          "scope": "guest",
+          "name": "docker build succeeds",
+          "ok": true,
+          "detail": "4s"
+        },
+        {
+          "scope": "guest",
+          "name": "image declares a nonroot USER",
+          "ok": true,
+          "detail": "10001:10001"
+        },
+        {
+          "scope": "guest",
+          "name": "image has a HEALTHCHECK",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "no secret-looking env baked into the image",
+          "ok": true,
+          "detail": "PATH,CADDY_VERSION,XDG_CONFIG_HOME,XDG_DATA_HOME,JELLY_CSP_CONNECT"
+        },
+        {
+          "scope": "guest",
+          "name": "Docker HEALTHCHECK reports healthy (read-only fs, caps dropped)",
+          "ok": true,
+          "detail": "healthy"
+        },
+        {
+          "scope": "guest",
+          "name": "process runs as a nonroot uid",
+          "ok": true,
+          "detail": "uid 10001"
+        },
+        {
+          "scope": "guest",
+          "name": "no host ports published by the smoke run",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "/healthz 200 \"ok\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "guest",
+          "name": "/readyz 200 \"ready\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "guest",
+          "name": "/ serves the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "guest",
+          "name": "CSP: scripts self only, no inline, frame-ancestors none",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "scope": "guest",
+          "name": "CSP connect-src is exactly 'self'",
+          "ok": true,
+          "detail": "'self' (JELLY_CSP_CONNECT=)"
+        },
+        {
+          "scope": "guest",
+          "name": "nosniff, no-referrer, DENY framing, COOP",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "no Server banner",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "app shell is not cached long-term",
+          "ok": true,
+          "detail": "no-cache"
+        },
+        {
+          "scope": "guest",
+          "name": "unknown path falls back to the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "guest",
+          "name": "hashed assets cached immutable",
+          "ok": true,
+          "detail": "public, max-age=31536000, immutable"
+        },
+        {
+          "scope": "guest",
+          "name": "no secret patterns in any of 9 served files",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "no source maps, env files or package manifests served",
+          "ok": true,
+          "detail": "/srv/specimen.html,/srv/index.html,/srv/assets/main-HfZdj2rG.css,/srv/assets/specimen-BEWMB7w_.js,/srv/assets/specimen-Dr55i13B.css,/srv/assets/main-DQcW3z7y.js,/srv/assets/tokens-CN1dHGQf.css,/srv/assets/tokens-_e3vfbQd.js,/srv/assets/sync-supabase-CfQBCU88.js"
+        },
+        {
+          "scope": "guest",
+          "name": "guest bundle carries no sync key",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "browser: moving Gym shows a preview delta",
+          "ok": true,
+          "detail": "Preview Gym 17:00 → 16:30. 3 blocks would adjust. Nothing is saved yet.Keep changeCancel"
+        },
+        {
+          "scope": "guest",
+          "name": "browser: kept change survives reload (IndexedDB in the served origin)",
+          "ok": true,
+          "detail": "Gym16:30–17:30fixed"
+        },
+        {
+          "scope": "guest",
+          "name": "browser: guest build says sync is off",
+          "ok": true,
+          "detail": "Sync is off in this build. This day lives in this browser only; export a copy to move it."
+        },
+        {
+          "scope": "guest",
+          "name": "browser: guest build never contacts a sync host",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "browser: zero CSP violations",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "browser: zero page errors / console errors",
+          "ok": true
+        },
+        {
+          "scope": "guest",
+          "name": "browser: no third-party requests",
+          "ok": true
+        }
+      ],
+      "image": {
+        "id": "sha256:8445130bca2a245a2c9fcbe475ec0eb7aeef12b4f48ae18943d26d5bafc42b08",
+        "sizeMB": 66,
+        "user": "10001:10001"
+      },
+      "servedFiles": 9,
+      "containerLogTail": "2026/11/13 09:06:47.532\t\u001b[33mWARN\u001b[0m\tadmin\tadmin endpoint disabled\n2026/11/13 09:06:47.532\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/2 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n2026/11/13 09:06:47.532\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/3 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n"
+    },
+    {
+      "name": "sync",
+      "args": [
+        "VITE_SUPABASE_URL",
+        "VITE_SUPABASE_ANON_KEY"
+      ],
+      "checks": [
+        {
+          "scope": "sync",
+          "name": "docker build succeeds",
+          "ok": true,
+          "detail": "3s"
+        },
+        {
+          "scope": "sync",
+          "name": "image declares a nonroot USER",
+          "ok": true,
+          "detail": "10001:10001"
+        },
+        {
+          "scope": "sync",
+          "name": "image has a HEALTHCHECK",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "no secret-looking env baked into the image",
+          "ok": true,
+          "detail": "PATH,CADDY_VERSION,XDG_CONFIG_HOME,XDG_DATA_HOME,JELLY_CSP_CONNECT"
+        },
+        {
+          "scope": "sync",
+          "name": "Docker HEALTHCHECK reports healthy (read-only fs, caps dropped)",
+          "ok": true,
+          "detail": "healthy"
+        },
+        {
+          "scope": "sync",
+          "name": "process runs as a nonroot uid",
+          "ok": true,
+          "detail": "uid 10001"
+        },
+        {
+          "scope": "sync",
+          "name": "no host ports published by the smoke run",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "/healthz 200 \"ok\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "sync",
+          "name": "/readyz 200 \"ready\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "sync",
+          "name": "/ serves the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "sync",
+          "name": "CSP: scripts self only, no inline, frame-ancestors none",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://jelly-sync.invalid; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "scope": "sync",
+          "name": "CSP connect-src is exactly 'self' https://jelly-sync.invalid",
+          "ok": true,
+          "detail": "'self' https://jelly-sync.invalid (JELLY_CSP_CONNECT=https://jelly-sync.invalid)"
+        },
+        {
+          "scope": "sync",
+          "name": "nosniff, no-referrer, DENY framing, COOP",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "no Server banner",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "app shell is not cached long-term",
+          "ok": true,
+          "detail": "no-cache"
+        },
+        {
+          "scope": "sync",
+          "name": "unknown path falls back to the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "sync",
+          "name": "hashed assets cached immutable",
+          "ok": true,
+          "detail": "public, max-age=31536000, immutable"
+        },
+        {
+          "scope": "sync",
+          "name": "no secret patterns in any of 9 served files",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "no source maps, env files or package manifests served",
+          "ok": true,
+          "detail": "/srv/specimen.html,/srv/index.html,/srv/assets/main-HfZdj2rG.css,/srv/assets/specimen-BEWMB7w_.js,/srv/assets/specimen-Dr55i13B.css,/srv/assets/tokens-CN1dHGQf.css,/srv/assets/tokens-_e3vfbQd.js,/srv/assets/sync-supabase-DFVUBBoF.js,/srv/assets/main-BkQj8R9y.js"
+        },
+        {
+          "scope": "sync",
+          "name": "the public anon key IS in the sync bundle (expected: it is public)",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "browser: moving Gym shows a preview delta",
+          "ok": true,
+          "detail": "Preview Gym 17:00 → 16:30. 3 blocks would adjust. Nothing is saved yet.Keep changeCancel"
+        },
+        {
+          "scope": "sync",
+          "name": "browser: kept change survives reload (IndexedDB in the served origin)",
+          "ok": true,
+          "detail": "Gym16:30–17:30fixed"
+        },
+        {
+          "scope": "sync",
+          "name": "browser: sync is offered and the planner survives the API being unreachable",
+          "ok": true,
+          "detail": "Not signed in. Sync is optional; the planner works without it."
+        },
+        {
+          "scope": "sync",
+          "name": "browser: CSP let the app reach the configured Supabase origin",
+          "ok": true,
+          "detail": "1 attempts"
+        },
+        {
+          "scope": "sync",
+          "name": "browser: zero CSP violations",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "browser: zero page errors / console errors",
+          "ok": true
+        },
+        {
+          "scope": "sync",
+          "name": "browser: no third-party requests",
+          "ok": true
+        }
+      ],
+      "image": {
+        "id": "sha256:d01374d1307aa82dc71bf1c8aaf3574941a4d3d069181962dfa4ccca3cb18849",
+        "sizeMB": 66,
+        "user": "10001:10001"
+      },
+      "servedFiles": 9,
+      "containerLogTail": "2026/11/13 09:06:54.080\t\u001b[33mWARN\u001b[0m\tadmin\tadmin endpoint disabled\n2026/11/13 09:06:54.081\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/2 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n2026/11/13 09:06:54.081\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/3 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n"
+    }
+  ],
+  "guard": [
+    {
+      "scope": "guard",
+      "name": "guest build (both empty) accepted",
+      "ok": true,
+      "detail": "exit 0: public config: guest-only build (sync off)"
+    },
+    {
+      "scope": "guard",
+      "name": "fixture public pair accepted",
+      "ok": true,
+      "detail": "exit 0: public config: sync build for https://jelly-sync.invalid"
+    },
+    {
+      "scope": "guard",
+      "name": "anon-role JWT accepted",
+      "ok": true,
+      "detail": "exit 0: public config: sync build for https://example-project.supabase.co"
+    },
+    {
+      "scope": "guard",
+      "name": "service_role JWT refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_ANON_KEY is a JWT with role \"service_role\", not \"anon\""
+    },
+    {
+      "scope": "guard",
+      "name": "sb_secret_ key refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_ANON_KEY looks like a secret/service key; only the public anon/publishable key belongs in the browser"
+    },
+    {
+      "scope": "guard",
+      "name": "URL with path refused (would break CSP)",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_URL must be a bare origin like https://<project>.supabase.co (no trailing slash, path, query, spaces or quotes)"
+    },
+    {
+      "scope": "guard",
+      "name": "plain http to a public host refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_URL must use https unless it is a loopback address"
+    },
+    {
+      "scope": "guard",
+      "name": "trailing slash refused (CSP value must equal the bare origin)",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_URL must be a bare origin like https://<project>.supabase.co (no trailing slash, path, query, spaces or quotes)"
+    },
+    {
+      "scope": "guard",
+      "name": "trailing newline refused (would land raw in the CSP header)",
+      "ok": true,
+      "detail": "exit 1: public config refused: remove leading/trailing whitespace from the values"
+    },
+    {
+      "scope": "guard",
+      "name": "only one of the pair refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or neither"
+    }
+  ],
+  "failures": [],
+  "finished": "2026-11-13T09:06:57.013Z",
+  "passed": true
+}

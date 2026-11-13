@@ -1,0 +1,31 @@
+# Jelly Timeline: one stateless web container. Usable with `docker compose` locally and as a
+# Coolify "Docker Compose" resource. The app has no server-side state and no secrets: both build
+# args are PUBLIC values (leave empty for a guest-only, local-first build).
+# Loopback binding by default; Coolify's proxy / Cloudflare Tunnel provide public ingress.
+services:
+  jelly-timeline:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    image: ${JELLY_IMAGE:-jelly-timeline:local}
+    ports:
+      - "127.0.0.1:${JELLY_PORT:-4185}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 1s
+      retries: 3

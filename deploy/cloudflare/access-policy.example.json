@@ -1,0 +1,14 @@
+{
+  "_comment": "EXAMPLE ONLY - not applied. Shape of a Cloudflare Access self-hosted application for a private staging preview. Create it in the dashboard (Zero Trust > Access > Applications) or via the API with a scoped token. Replace every <...> value.",
+  "name": "jelly-timeline staging",
+  "type": "self_hosted",
+  "domain": "<staging-hostname>",
+  "session_duration": "24h",
+  "policies": [
+    {
+      "name": "owner only",
+      "decision": "allow",
+      "include": [{ "email": { "email": "<your-email>" } }]
+    }
+  ]
+}
