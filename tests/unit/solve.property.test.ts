@@ -16,6 +16,7 @@ const arbInput: fc.Arbitrary<SolveInput> = fc
     now: fc.option(fc.double({ min: 0, max: 1, noNaN: true }), { nil: null }),
     mode: fc.constantFrom<SolveMode>('proportional', 'target', 'overflow'),
     breakFloorMin: fc.constantFrom(0, 0, 5, 15, 30),
+    chain: fc.boolean(), // every task must follow the one before it: exercises order rules that are satisfiable
     anchorSeeds: fc.array(fc.tuple(fc.double({ min: 0, max: 1, noNaN: true }), fc.integer({ min: 1, max: 180 })), { maxLength: 6 }),
     taskSeeds: fc.array(
       fc.record({
@@ -29,7 +30,7 @@ const arbInput: fc.Arbitrary<SolveInput> = fc
       { maxLength: 8 },
     ),
   })
-  .map(({ lengthMin, now, mode, breakFloorMin, anchorSeeds, taskSeeds }) => {
+  .map(({ lengthMin, now, mode, breakFloorMin, chain, anchorSeeds, taskSeeds }) => {
     const anchors: Anchor[] = anchorSeeds.map(([at, len], i) => {
       const startMin = Math.floor(at * (lengthMin - 1));
       return { id: `a${i}`, title: `Anchor ${i}`, startMin, endMin: Math.min(lengthMin, startMin + len), source: 'manual' };
@@ -46,7 +47,7 @@ const arbInput: fc.Arbitrary<SolveInput> = fc
         id, title: `Task ${i}`, minMin: s.min, targetMin: s.min + s.extraTarget, maxMin: s.min + s.extraTarget + s.extraMax,
         priority: s.priority, weight: s.weight, splittable: s.splittable,
         ...(s.splittable && s.chunk !== undefined ? { minChunkMin: Math.min(s.chunk, s.min) } : {}),
-        ...(s.afterPick.length > 0 ? { after: s.afterPick.map((n) => `t${n > 7 ? 99 : n % (i + 2)}`) } : {}),
+        ...(chain ? (i > 0 ? { after: [`t${i - 1}`] } : {}) : s.afterPick.length > 0 ? { after: s.afterPick.map((n) => `t${n > 7 ? 99 : n % (i + 2)}`) } : {}),
         placement: s.gapPick ? { kind: 'gaps', gapIds: s.gapPick.map((n) => gapIds[n % gapIds.length]!) } : { kind: 'auto' },
       };
     });
