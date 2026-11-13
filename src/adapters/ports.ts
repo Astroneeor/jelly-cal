@@ -45,13 +45,18 @@ export interface ScheduleStore {
   /**
    * Explicit, user-chosen replacement of a record that cannot be read (corrupt or from a newer
    * schema). The unreadable record is kept aside, never deleted, and `doc` is written as the next
-   * revision after whatever revision number the old record carried (logged as kind `open`).
+   * revision after whatever revision number the old record carried (logged as kind `open`); its old
+   * revision log is set aside with it. Compare-and-swap: if the stored record has become readable
+   * (another tab replaced it already) nothing is written and `stale` is returned.
    * Returns the revision written.
    */
   replaceUnreadable(doc: ScheduleDoc): Promise<Result<number, StoreError>>;
   /** Revision log backs undo/redo across reloads. Newest first. */
   revisions(id: string, limit: number): Promise<Result<readonly ScheduleDoc[], StoreError>>;
-  /** The revision log with each revision's kind (null for revisions written before kinds were stored). Newest first. */
+  /**
+   * The revision log with each revision's kind (null for revisions written before kinds were stored).
+   * Newest first, ending early at the first entry that cannot be read.
+   */
   history(id: string, limit: number): Promise<Result<readonly StoredRevision[], StoreError>>;
   /**
    * Server revision this device last pulled or had accepted, per signed-in account and schedule.
@@ -59,7 +64,13 @@ export interface ScheduleStore {
    * Null if this account never synced this schedule from this device: never borrowed from another account.
    */
   getSyncBase(account: string, id: string): Promise<Result<number | null, StoreError>>;
-  setSyncBase(account: string, id: string, serverRevision: number): Promise<Result<void, StoreError>>;
+  /**
+   * `localRevision`: the local revision whose content the server holds at `serverRevision` (known
+   * after an accepted push or an identical copy); omitted when they differ (keep mine, take theirs).
+   */
+  setSyncBase(account: string, id: string, serverRevision: number, localRevision?: number): Promise<Result<void, StoreError>>;
+  /** The base with the local revision it is known to hold, if recorded by the last `setSyncBase`. */
+  getSyncedLocal(account: string, id: string): Promise<Result<{ server: number; local: number } | null, StoreError>>;
 }
 
 export type SyncState = 'disabled' | 'signed-out' | 'idle' | 'syncing' | 'offline' | 'conflict' | 'error';
@@ -69,7 +80,9 @@ export type PushOutcome =
   /** Server holds a different revision than the one this edit was based on. Never auto-resolved. */
   | { readonly kind: 'conflict'; readonly remote: ScheduleDoc }
   | { readonly kind: 'offline' }
-  | { readonly kind: 'rejected'; readonly detail: string };
+  | { readonly kind: 'rejected'; readonly detail: string }
+  /** Not sent: this tab's copy is not the newest saved on this device (another tab saved a later revision). */
+  | { readonly kind: 'stale-local'; readonly stored: number };
 
 /** Opt-in cross-device sync. NullSync reports `disabled` and does nothing. */
 export interface SyncPort {

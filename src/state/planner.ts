@@ -168,10 +168,38 @@ function applyStep(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc, rem
   return { doc: kept.doc, notes };
 }
 
+/**
+ * Undo or redo of a whole-document replacement, going from `from` to `to`. Content becomes `to`'s,
+ * and so does the history `to` recorded, but history is never dropped or invented:
+ *  - every block recorded since `from` was current (the clock froze it, or it was marked) stays,
+ *    because it happened; a block of `to` on the same minutes gives way to it, with a note;
+ *  - `to`'s planned blocks are not history: they are planned again from now, never frozen for
+ *    minutes that passed while that plan was not the one running.
+ * Blocks of `from`'s own history (what the replaced document brought with it) are not kept.
+ */
+function applyReplace(current: ScheduleDoc, from: ScheduleDoc, to: ScheduleDoc): { doc: ScheduleDoc; notes: string[] } {
+  const fromKeys = new Set(pastOf(from).map(blockKey));
+  const since = pastOf(current).filter((a) => !fromKeys.has(blockKey(a)));
+  const past: Allocation[] = [...since];
+  const notes: string[] = [];
+  const have = new Set(past.map(blockKey));
+  for (const a of pastOf(to)) {
+    if (have.has(blockKey(a))) continue;
+    if (past.some((b) => overlaps(a, b))) { notes.push('A block of that version could not come back: something else has been recorded on those minutes since.'); continue; }
+    let id = a.id;
+    for (let n = 2; past.some((b) => b.id === id); n++) id = `${a.id}@${a.startMin}${n > 2 ? `~${n}` : ''}`;
+    past.push({ ...a, id });
+    have.add(blockKey(a));
+  }
+  const kept = keepHistoryTasks({ ...to, allocations: past }, [...current.tasks, ...from.tasks]);
+  for (const title of kept.kept) notes.push(`“${title}” stays as history: its block had already started.`);
+  return { doc: kept.doc, notes };
+}
+
 function replay(step: UndoStep, current: ScheduleDoc, direction: 'undo' | 'redo', nowMin: Minutes | null): { doc: ScheduleDoc; notes: string[] } {
-  const target = direction === 'undo' ? step.before : step.after;
-  if (step.kind === 'replace') return { doc: settle(target, nowMin), notes: [] };
-  const r = direction === 'undo' ? applyStep(current, step.after, step.before, false) : applyStep(current, step.before, step.after, true);
+  const r = step.kind === 'replace'
+    ? (direction === 'undo' ? applyReplace(current, step.after, step.before) : applyReplace(current, step.before, step.after))
+    : (direction === 'undo' ? applyStep(current, step.after, step.before, false) : applyStep(current, step.before, step.after, true));
   return { doc: settle(r.doc, nowMin), notes: r.notes };
 }
 
@@ -223,13 +251,18 @@ export function initialState(doc: ScheduleDoc, nowMin: Minutes | null, history: 
 /** State for a document loaded from storage, with its revision log (oldest first, not including `doc`). */
 export function restoreState(doc: ScheduleDoc, nowMin: Minutes | null, log: readonly { readonly doc: ScheduleDoc; readonly kind: RevisionKind | null }[], headKind: RevisionKind | null = null): PlannerState {
   const { undo, redo } = stacksFromLog([...log, { doc, kind: headKind }]);
-  return { committed: settle(doc, nowMin), draft: null, undo, redo, nowMin, notice: null, journal: [] };
+  const settled = settle(doc, nowMin);
+  // Blocks that started while the app was closed are history like any other tick: they are written
+  // (and synced) as a new revision, not kept in memory only.
+  const froze = pastKey(settled) !== pastKey(doc);
+  const committed = froze ? { ...settled, revision: doc.revision + 1 } : settled;
+  return { committed, draft: null, undo, redo, nowMin, notice: null, journal: froze ? [{ doc: committed, kind: 'tick' }] : [] };
 }
 
 /** A brand-new document that is not stored yet: its first revision is in the journal to be written. */
 export function freshState(doc: ScheduleDoc, nowMin: Minutes | null): PlannerState {
-  const s = restoreState(doc, nowMin, []);
-  return { ...s, journal: [{ doc: s.committed, kind: 'open' }] };
+  const committed = settle(doc, nowMin);
+  return { committed, draft: null, undo: [], redo: [], nowMin, notice: null, journal: [{ doc: committed, kind: 'open' }] };
 }
 
 export interface Preview { readonly before: Solved; readonly after: Solved; readonly delta: ScheduleDelta; readonly consequences: number }
