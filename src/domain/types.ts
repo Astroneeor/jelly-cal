@@ -92,7 +92,7 @@ export interface FreeInterval {
   readonly kind: 'free' | 'break';
 }
 
-export type UnscheduledReason = 'no-gap-assigned-fits' | 'no-contiguous-room' | 'lower-priority-overflow' | 'needs-gap';
+export type UnscheduledReason = 'no-gap-assigned-fits' | 'no-contiguous-room' | 'lower-priority-overflow' | 'needs-gap' | 'blocked-by-order';
 
 export interface Unscheduled {
   readonly taskId: string;

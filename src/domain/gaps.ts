@@ -6,7 +6,7 @@ import type { Anchor, Gap, Minutes } from './types';
  * Overlapping or touching anchors produce no gap between them.
  */
 export function deriveGaps(lengthMin: Minutes, anchors: readonly Anchor[]): Gap[] {
-  const sorted = [...anchors].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin || a.id.localeCompare(b.id));
+  const sorted = [...anchors].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin || cmpId(a.id, b.id));
   const gaps: Gap[] = [];
   let cursor = 0;
   let prev: string | null = null;
@@ -27,4 +27,9 @@ export function deriveGaps(lengthMin: Minutes, anchors: readonly Anchor[]): Gap[
 
 export function gapId(afterAnchorId: string | null, beforeAnchorId: string | null): string {
   return `gap:${afterAnchorId ?? 'start'}:${beforeAnchorId ?? 'end'}`;
+}
+
+/** Code-unit comparison. Never localeCompare: the order must not depend on the runtime's locale (ADR-0001). */
+export function cmpId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
