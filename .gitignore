@@ -10,3 +10,4 @@ playwright-report/
 .overnight/
 .claude/
 coverage/
+dist-mock/

@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import './ui/tokens.css';
-import './ui/app.css';
+import { App } from './cal/App';
+import './cal/theme.css';
+import './cal/app.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root mount element');
