@@ -1,3 +1,25 @@
+# Jelly Calendar
+
+A dark-first calendar with **jelly time**. Day, week (default on desktop), month and agenda views; click or drag on the grid to create events, drag to move, drag an edge to resize; all-day and recurring events; overlapping events side by side; a current-time line; time-zone aware; works on a phone. Local events are stored in this browser (IndexedDB). Google Calendar can be connected for two-way sync (see [docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)); without a client id it is simply a local calendar.
+
+**Jelly time** is the signature feature: flexible tasks with a target, minimum and maximum length ("Write report 90m"). They settle into the free gaps between your events and stretch or squeeze, live, as you drag events around. A jelly block can be locked in as a real event. The placing is the deterministic solver in `src/domain` (no LLM).
+
+Keys: `T` today, `D W M A` views, arrows or `J K` navigate, `C` new event, `G` jelly layer, `[` sidebar, `?` all shortcuts, Ctrl/Cmd+Z undo. Design tokens: [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md).
+
+## Run it
+
+```bash
+npm ci
+npm run dev                      # http://127.0.0.1:5183
+VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com npm run dev   # with Google (localhost origin)
+```
+
+Tests: `npm run typecheck`, `npm test` (Vitest), `npx playwright test` (Chromium: desktop, phone, and a mock-Google build). Screenshots: `node scripts/capture-calendar.mjs <url> <outDir>`.
+
+The sections below describe the original one-day planner whose solver and stores are still in the repo (`src/domain`, `src/state`, `src/adapters`, `src/ui/useDay.ts`); its UI was replaced by the calendar in `src/cal`.
+
+---
+
 # Jelly Timeline
 
 A day planner built from **anchors** (fixed intervals) and **elastic blocks** (flexible work with target, minimum and maximum durations, priority and weight). A deterministic, pure-TypeScript solver fits the elastic work into the gaps between anchors. No LLM decides your day. "Jelly Timeline" is a working name.

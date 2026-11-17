@@ -1,4 +1,6 @@
-# Jelly Timeline static server (ADR-0007, amended stage 06: Caddy instead of nginx because the
+# Google Identity Services needs: its script and stylesheet, XHR to googleapis.com/accounts.google.com, a frame, and
+# a COOP that lets its sign-in popup talk back. These hosts are allowed always; the script only loads when a client id is built in.
+# Jelly Calendar static server (ADR-0007, amended stage 06: Caddy instead of nginx because the
 # pinned caddy image was already on the build host and nothing had to be pulled).
 # Plain HTTP on :8080 inside the container; TLS terminates at Cloudflare/Coolify's proxy.
 # JELLY_CSP_CONNECT is the public Supabase origin baked into this build (empty for guest builds);
@@ -19,11 +21,11 @@
 	encode zstd gzip
 
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {$JELLY_CSP_CONNECT}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {$JELLY_CSP_CONNECT} https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
-		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Opener-Policy "same-origin-allow-popups"
 		X-Frame-Options "DENY"
 		-Server
 	}

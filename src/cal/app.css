@@ -310,7 +310,9 @@ kbd { font: 500 var(--fs-micro)/1 var(--font); color: var(--text-2); background:
   .bar-title { cursor: pointer; flex: 1; }
   .bar .grow { display: none; }
   .hide-phone { display: none; }
-  .seg button { padding: 0 8px; }
+  .seg button { padding: 0 7px; font-size: 12px; }
+  .bar .btn--toggle { display: none; }
+  .bar-title { white-space: nowrap; }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: 20px; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); z-index: 20; }
   .fab svg { width: 22px; height: 22px; stroke-width: 2; }
   :root { --gutter: 44px; }
