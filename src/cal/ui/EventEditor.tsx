@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { weekday } from '../dates';
 import type { Draft, RepeatKey } from '../editing';
 import { describeRule } from '../recurrence';
+import { inSeries } from '../series';
 import type { CalApi } from '../useCalendar';
 import { IconClock, IconPin, IconRepeat, IconText, IconTrash, IconLock } from './icons';
 import { Popover } from './Popover';
@@ -19,7 +20,8 @@ export function EventEditor({ api }: { api: CalApi }) {
   useEffect(() => { title.current?.focus(); if (ed.mode === 'new') title.current?.select(); }, [ed.mode]);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const event = ed.occ?.event ?? null;
-  const recurring = !!event?.recurrence;
+  const recurring = !!event && inSeries(event, api.allEvents);
+  const googleSeries = recurring && event?.source === 'google';
   const locked = !!event?.readOnly;
   const cals = api.calendars.filter((c) => !c.readOnly || c.id === d.calendarId);
   const cal = api.calById.get(d.calendarId);
@@ -28,13 +30,15 @@ export function EventEditor({ api }: { api: CalApi }) {
   const save = async () => {
     if (locked) { api.closeEditor(); return; }
     setBusy(true);
-    const err = await api.saveDraft(ed, d);
+    const r = await api.saveDraft(ed, d);
     setBusy(false);
-    if (err) setError(err); else api.closeEditor();
+    if (r.status === 'error') setError(r.error);
+    else if (r.status === 'saved') api.closeEditor();
   };
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (api.scopeAsk) return;
       if (e.key === 'Escape') { e.stopPropagation(); api.closeEditor(); }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
     };
@@ -71,13 +75,13 @@ export function EventEditor({ api }: { api: CalApi }) {
         <div className="ed-row">
           <IconRepeat />
           <div className="ed-fields">
-            {event?.recurringEventId ? <p className="ed-hint">Part of a repeating Google event. Changes apply to this occurrence.</p> : (
+            {googleSeries ? <p className="ed-hint">Part of a repeating Google event. You choose which events to change when you save. Change the repeat pattern in Google Calendar.</p> : (
               <select value={d.repeat} onChange={(e) => set('repeat', e.target.value as RepeatKey)} aria-label="Repeat" disabled={locked || ed.mode === 'edit' && event?.source === 'google'}>
                 {REPEATS.map(([k, l]) => <option key={k} value={k}>{k === 'weekly' ? `Every week on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][weekday(d.startDate)]}` : l}</option>)}
                 {d.repeat === 'custom' && <option value="custom">{startRule ?? 'Custom'}</option>}
               </select>
             )}
-            {recurring && ed.mode === 'edit' && event?.source === 'local' && <p className="ed-hint">Changes apply to the whole series.</p>}
+            {recurring && ed.mode === 'edit' && event?.source === 'local' && <p className="ed-hint">You choose which events to change when you save.</p>}
           </div>
         </div>
 
@@ -101,18 +105,17 @@ export function EventEditor({ api }: { api: CalApi }) {
 
         {error && <p className="ed-error" role="alert">{error}</p>}
 
-        {askDelete && ed.occ ? (
+        {askDelete && ed.occ && !recurring ? (
           <div className="ed-confirm">
-            <span>Delete {recurring && event?.source === 'local' ? 'which events?' : 'this event?'}</span>
+            <span>Delete this event?</span>
             <div>
-              {recurring && event?.source === 'local' && <button type="button" className="btn btn--danger" onClick={() => { void api.deleteOccurrence(ed.occ!, 'this'); api.closeEditor(); }}>This event</button>}
-              <button type="button" className="btn btn--danger" onClick={() => { void api.deleteOccurrence(ed.occ!, 'all'); api.closeEditor(); }}>{recurring && event?.source === 'local' ? 'All events' : 'Delete'}</button>
+              <button type="button" className="btn btn--danger" onClick={() => { void api.deleteOccurrence(ed.occ!, 'all'); api.closeEditor(); }}>Delete</button>
               <button type="button" className="btn" onClick={() => setAskDelete(false)}>Keep</button>
             </div>
           </div>
         ) : (
           <div className="ed-foot">
-            {ed.mode === 'edit' && !locked && <button type="button" className="btn btn--ghost btn--danger-text" onClick={() => setAskDelete(true)}><IconTrash /> Delete</button>}
+            {ed.mode === 'edit' && !locked && <button type="button" className="btn btn--ghost btn--danger-text" onClick={() => (recurring ? void api.requestDelete(ed.occ!).then(() => api.closeEditor()) : setAskDelete(true))}><IconTrash /> Delete</button>}
             <span className="grow" />
             {event?.htmlLink && <a className="btn btn--ghost" href={event.htmlLink} target="_blank" rel="noreferrer noopener">Open in Google</a>}
             <button type="button" className="btn btn--ghost" onClick={api.closeEditor}>{dirty || ed.mode === 'new' ? 'Cancel' : 'Close'}</button>

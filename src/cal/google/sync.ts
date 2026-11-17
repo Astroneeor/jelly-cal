@@ -1,5 +1,9 @@
 /** Keeps Google calendars and the events of the visible range, and applies edits two-way with optimistic updates. */
+import { localDateOf } from '../dates';
 import type { CalEvent } from '../model';
+import type { Scope } from '../series';
+import { gcalCalendarId } from './mapping';
+import { shiftMaster, splitRecurrence } from './series';
 import { GoogleApiError, type AuthStatus, type GoogleApi, type GoogleAuth, type GoogleCalendarInfo } from './types';
 
 export interface Notice {
@@ -184,6 +188,84 @@ export class GoogleSync {
       this.byCal.set(calId, before);
       this.publishEvents();
       throw this.fail(e, 'Could not delete the event in Google Calendar');
+    }
+  }
+
+  /** Moves an event, or the whole series an instance belongs to, to another Google calendar (events.move). Returns the id the event has afterwards. */
+  async move(ev: CalEvent, destCalendarId: string): Promise<CalEvent> {
+    const from = rawId(ev.calendarId);
+    const to = rawId(destCalendarId);
+    if (from === to) return ev;
+    const series = !!ev.recurringEventId;
+    const gid = ev.recurringEventId ?? ev.googleId;
+    if (!gid) throw new GoogleApiError('unknown', 'Event has no Google id.');
+    const before = this.byCal.get(from) ?? [];
+    if (!series) this.mutateLocal(from, (l) => l.filter((x) => x.id !== ev.id));
+    try {
+      const made = await this.api.moveEvent(from, gid, to);
+      if (series) await this.refresh(true);
+      else this.mutateLocal(to, (l) => [...l, made]);
+      this.patch({ lastSync: this.now(), offline: false });
+      return series ? { ...ev, id: `${gcalCalendarId(to)}/${ev.googleId}`, calendarId: gcalCalendarId(to) } : made;
+    } catch (e) {
+      this.byCal.set(from, before);
+      this.publishEvents();
+      throw this.fail(e, 'Could not move the event to the other Google calendar');
+    }
+  }
+
+  /**
+   * Saves a change to an instance of a repeating event. `this`: that occurrence only (Google records an exception).
+   * `all`: the series master gets the same change. `following`: the master is ended just before this occurrence and a
+   * new series starts here, which is what Google Calendar itself does.
+   */
+  async updateScoped(edited: CalEvent, original: CalEvent, scope: Scope): Promise<void> {
+    if (scope === 'this' || !original.recurringEventId) { await this.update(edited); return; }
+    const calId = rawId(original.calendarId);
+    const masterId = original.recurringEventId;
+    try {
+      const master = await this.api.getEvent(calId, masterId);
+      const first = original.allDay ? original.start <= master.start : Date.parse(original.start) <= Date.parse(master.start);
+      if (scope === 'all' || first) {
+        await this.api.updateEvent(calId, masterId, shiftMaster(master, original, edited));
+      } else {
+        const raw = master.rawRecurrence ?? [];
+        const cut = { allDay: original.allDay, date: original.allDay ? original.start : localDateOf(Date.parse(original.start), master.tz), startMs: original.allDay ? 0 : Date.parse(original.start) };
+        const split = splitRecurrence(master, raw, cut);
+        if (!split) throw new GoogleApiError('unknown', 'This repeating event uses a rule that cannot be split here. Change it in Google Calendar.');
+        await this.api.updateEvent(calId, masterId, master, split.head);
+        try {
+          await this.api.createEvent(calId, { ...edited, id: `new-${edited.id}`, googleId: undefined, recurringEventId: undefined } as unknown as CalEvent, split.tail);
+        } catch (e) {
+          await this.api.updateEvent(calId, masterId, master, raw).catch(() => undefined); // best effort: put the series back as it was
+          throw e;
+        }
+      }
+      await this.refresh(true);
+      this.patch({ lastSync: this.now(), offline: false });
+    } catch (e) {
+      throw this.fail(e, 'Could not update the repeating event in Google Calendar');
+    }
+  }
+
+  /** Deletes one occurrence, this and the following ones, or the whole series. */
+  async removeScoped(ev: CalEvent, scope: Scope): Promise<void> {
+    if (scope === 'this' || !ev.recurringEventId) { await this.remove(ev); return; }
+    const calId = rawId(ev.calendarId);
+    const masterId = ev.recurringEventId;
+    try {
+      const master = await this.api.getEvent(calId, masterId);
+      const first = ev.allDay ? ev.start <= master.start : Date.parse(ev.start) <= Date.parse(master.start);
+      if (scope === 'all' || first) await this.api.deleteEvent(calId, masterId);
+      else {
+        const split = splitRecurrence(master, master.rawRecurrence ?? [], { allDay: ev.allDay, date: ev.allDay ? ev.start : localDateOf(Date.parse(ev.start), master.tz), startMs: ev.allDay ? 0 : Date.parse(ev.start) });
+        if (!split) throw new GoogleApiError('unknown', 'This repeating event uses a rule that cannot be split here. Change it in Google Calendar.');
+        await this.api.updateEvent(calId, masterId, master, split.head);
+      }
+      await this.refresh(true);
+      this.patch({ lastSync: this.now(), offline: false });
+    } catch (e) {
+      throw this.fail(e, 'Could not delete from the repeating event in Google Calendar');
     }
   }
 }

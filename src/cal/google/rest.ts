@@ -136,15 +136,25 @@ export class RestGoogleApi implements GoogleApi {
     return ev;
   }
 
-  async createEvent(calendarId: string, event: CalEvent): Promise<CalEvent> {
-    const g = await this.request('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, undefined, toGoogle(event, true));
+  async getEvent(calendarId: string, googleId: string): Promise<CalEvent> {
+    return this.mapOne(calendarId, await this.request('GET', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleId)}`));
+  }
+
+  async createEvent(calendarId: string, event: CalEvent, recurrence?: readonly string[]): Promise<CalEvent> {
+    const g = await this.request('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, undefined, toGoogle(event, true, recurrence));
     return this.mapOne(calendarId, g);
   }
 
-  async updateEvent(calendarId: string, googleId: string, event: CalEvent): Promise<CalEvent> {
-    // PATCH keeps fields this app does not model (attendees, conferencing, reminders).
-    const g = await this.request('PATCH', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleId)}`, undefined, toGoogle(event, false));
+  async updateEvent(calendarId: string, googleId: string, event: CalEvent, recurrence?: readonly string[]): Promise<CalEvent> {
+    // PATCH keeps fields this app does not model (attendees, conferencing, reminders). An instance id changes that
+    // occurrence only (Google records an exception); the master id changes the series.
+    const g = await this.request('PATCH', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleId)}`, undefined, toGoogle(event, false, recurrence, true));
     return this.mapOne(calendarId, g);
+  }
+
+  async moveEvent(calendarId: string, googleId: string, destinationCalendarId: string): Promise<CalEvent> {
+    const g = await this.request('POST', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleId)}/move`, { destination: destinationCalendarId });
+    return this.mapOne(destinationCalendarId, g);
   }
 
   async deleteEvent(calendarId: string, googleId: string): Promise<void> {

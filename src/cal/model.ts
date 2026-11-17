@@ -32,7 +32,15 @@ export interface CalEvent {
   /** Local dates (YYYY-MM-DD) removed from a local recurring series. */
   readonly exdates?: readonly string[];
   readonly googleId?: string;
+  /**
+   * Local: id of the series this event is an exception of. Google: the Google id of the series master
+   * (an instance of a repeating Google event carries it).
+   */
   readonly recurringEventId?: string;
+  /** Local exception only: the local date (in the series' zone) of the occurrence it replaces. The master lists it in `exdates`. */
+  readonly originalDate?: string;
+  /** Google series master only (from events.get): the raw RRULE/EXDATE lines, kept so a series can be split without losing parts this app cannot model. */
+  readonly rawRecurrence?: readonly string[];
   readonly readOnly?: boolean;
   readonly htmlLink?: string;
 }
@@ -47,6 +55,8 @@ export interface Occurrence {
   /** Local date of the first and (exclusive) end day in the display zone. */
   readonly startDate: string;
   readonly endDate: string;
+  /** Recurring or exception occurrences: the series date (in the event's zone) this showing belongs to. Used for exdates and splits. */
+  readonly instanceDate?: string;
 }
 
 export interface CalendarInfo {

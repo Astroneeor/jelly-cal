@@ -1,9 +1,9 @@
 /** Day and week grid: hairline hours, overlap columns, create/move/resize by pointer, jelly blocks, now line. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { addDays, dayNum, dayStartMs, durationLabel, instantAt, minLabel, timeLabel, wallMinutes, weekdayShort } from '../dates';
-import { draftFromOccurrence, draftFromRange, snap } from '../editing';
-import { layoutColumns } from '../layout';
+import { addDays, dayNum, dayStartMs, durationLabel, instantAt, localDateOf, minLabel, timeLabel, wallMinutes, weekdayShort } from '../dates';
+import { draftFromOccurrence, draftFromRange, snap, type MoveTarget } from '../editing';
+import { clip, layoutColumns } from '../layout';
 import type { Occurrence } from '../model';
 import type { CalApi } from '../useCalendar';
 
@@ -14,18 +14,13 @@ const STEP = 15;
 interface Seg { occ: Occurrence; startMs: number; endMs: number; startMin: number; endMin: number; first: boolean; last: boolean; dragging: boolean }
 type Drag =
   | { kind: 'create'; date: string; a: number; b: number }
-  | { kind: 'move' | 'start' | 'end'; key: string; startMs: number; endMs: number };
-type PointerSpec = { kind: 'create' } | { kind: 'move' | 'start' | 'end'; occ: Occurrence; seg: Seg; el: HTMLElement };
+  | { kind: 'move'; key: string; to: MoveTarget }
+  | { kind: 'start' | 'end'; key: string; startMs: number; endMs: number };
+/** `idx` is the day column the gesture started in; `seg` is absent for an all-day chip. */
+type PointerSpec = { kind: 'create' } | { kind: 'move' | 'start' | 'end'; occ: Occurrence; seg: Seg | null; el: HTMLElement; idx: number };
 
-function clip(startMs: number, endMs: number, date: string, zone: string): { startMin: number; endMin: number; first: boolean; last: boolean } | null {
-  const ds = dayStartMs(date, zone);
-  const de = dayStartMs(addDays(date, 1), zone);
-  if (endMs <= ds || startMs >= de) return null;
-  const startMin = startMs < ds ? 0 : wallMinutes(startMs, zone);
-  let endMin = endMs >= de ? 1440 : wallMinutes(endMs, zone);
-  if (endMin === 0) endMin = 1440;
-  return { startMin, endMin: Math.max(endMin, startMin + 1), first: startMs >= ds, last: endMs <= de };
-}
+const DEFAULT_MIN = 60;
+const sameTarget = (o: Occurrence, t: MoveTarget): boolean => (t.allDay ? o.allDay && t.startDate === o.startDate && t.endDate === o.endDate : !o.allDay && t.startMs === o.startMs && t.endMs === o.endMs);
 
 const blockTouch = (e: Event) => { if (e.cancelable) e.preventDefault(); };
 const hours = Array.from({ length: 23 }, (_, i) => i + 1);
@@ -35,13 +30,27 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
   const n = dates.length;
   const scrollRef = useRef<HTMLDivElement>(null);
   const colsRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const latest = useRef({ api, dates, zone, drag });
   latest.current = { api, dates, zone, drag };
   const pending = useRef<{ id: number; x: number; y: number; started: boolean; touch: boolean; timer: number | null; spec: PointerSpec } | null>(null);
 
-  const timed = useMemo(() => occurrences.filter((o) => !o.allDay), [occurrences]);
-  const allDay = useMemo(() => occurrences.filter((o) => o.allDay), [occurrences]);
+  // While an occurrence is dragged between the all-day row and the grid it is shown on the side it would land on.
+  const dragged = drag && drag.kind === 'move' ? drag : null;
+  const timed = useMemo(() => {
+    const t = occurrences.filter((o) => !o.allDay && !(dragged && dragged.key === o.key && dragged.to.allDay));
+    const to = dragged?.to;
+    const pulled = dragged && to && !to.allDay ? occurrences.find((o) => o.key === dragged.key && o.allDay) : undefined;
+    return pulled && to && !to.allDay ? [...t, { ...pulled, allDay: false, startMs: to.startMs, endMs: to.endMs }] : t;
+  }, [occurrences, dragged]);
+  const allDay = useMemo(() => {
+    const to = dragged?.to;
+    const base = occurrences.filter((o) => o.allDay && !(dragged && dragged.key === o.key && to && !to.allDay));
+    const pushed = dragged && to && to.allDay ? occurrences.find((o) => o.key === dragged.key && !o.allDay) : undefined;
+    const moved = base.map((o) => (dragged && to && to.allDay && o.key === dragged.key ? { ...o, startDate: to.startDate, endDate: to.endDate } : o));
+    return pushed && to && to.allDay ? [...moved, { ...pushed, allDay: true, startDate: to.startDate, endDate: to.endDate }] : moved;
+  }, [occurrences, dragged]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -87,6 +96,9 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
     if (p.spec.kind === 'create') {
       const a = Math.floor(g.min / STEP) * STEP;
       setDrag({ kind: 'create', date: latest.current.dates[g.idx]!, a, b: a });
+    } else if (p.spec.kind === 'move') {
+      const o = p.spec.occ;
+      setDrag({ kind: 'move', key: o.key, to: o.allDay ? { allDay: true, startDate: o.startDate, endDate: o.endDate } : { allDay: false, startMs: o.startMs, endMs: o.endMs } });
     } else {
       setDrag({ kind: p.spec.kind, key: p.spec.occ.key, startMs: p.spec.occ.startMs, endMs: p.spec.occ.endMs });
     }
@@ -110,20 +122,33 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
     }
     const { occ, seg } = spec;
     if (spec.kind === 'move') {
-      const grab = (p.y - g.top) / PPM - seg.startMin;
-      const min = Math.min(1440 - STEP, Math.max(0, snap(g.min - grab, STEP)));
-      const startMs = instantAt(ds[g.idx]!, min, z);
-      const endMs = startMs + (occ.endMs - occ.startMs);
-      setDrag({ kind: 'move', key: occ.key, startMs, endMs });
-      a.setPreview({ key: occ.key, startMs, endMs });
+      const headBottom = headRef.current?.getBoundingClientRect().bottom ?? 0;
+      const overAd = e.clientY < headBottom;
+      let to: MoveTarget;
+      if (overAd) {
+        to = occ.allDay
+          ? { allDay: true, startDate: addDays(occ.startDate, g.idx - spec.idx), endDate: addDays(occ.endDate, g.idx - spec.idx) }
+          : { allDay: true, startDate: ds[g.idx]!, endDate: addDays(ds[g.idx]!, 1) };
+      } else if (occ.allDay) {
+        const startMs = instantAt(ds[g.idx]!, Math.min(1440 - STEP, Math.max(0, snap(g.min - 10, STEP))), z);
+        to = { allDay: false, startMs, endMs: startMs + DEFAULT_MIN * 60_000 };
+      } else {
+        // Relative to where the gesture started, so a continuation segment of a multi-day event keeps its real start day.
+        const sd = localDateOf(occ.startMs, z);
+        const min = snap(wallMinutes(occ.startMs, z) + (e.clientY - p.y) / PPM, STEP);
+        const startMs = instantAt(addDays(sd, g.idx - spec.idx), min, z);
+        to = { allDay: false, startMs, endMs: startMs + (occ.endMs - occ.startMs) };
+      }
+      setDrag({ kind: 'move', key: occ.key, to });
+      a.setPreview(to.allDay ? null : { key: occ.key, startMs: to.startMs, endMs: to.endMs });
     } else if (spec.kind === 'end') {
       const day = ds.find((d) => clip(occ.startMs, occ.endMs, d, z)?.last) ?? ds[0]!;
-      const endMs = instantAt(day, Math.min(1440, Math.max(seg.startMin + STEP, snap(g.min, STEP))), z);
+      const endMs = instantAt(day, Math.min(1440, Math.max((seg?.startMin ?? 0) + STEP, snap(g.min, STEP))), z);
       setDrag({ kind: 'end', key: occ.key, startMs: occ.startMs, endMs });
       a.setPreview({ key: occ.key, startMs: occ.startMs, endMs });
     } else {
       const day = ds.find((d) => clip(occ.startMs, occ.endMs, d, z)?.first) ?? ds[0]!;
-      const startMs = instantAt(day, Math.max(0, Math.min(seg.endMin - STEP, snap(g.min, STEP))), z);
+      const startMs = instantAt(day, Math.max(0, Math.min((seg?.endMin ?? 1440) - STEP, snap(g.min, STEP))), z);
       setDrag({ kind: 'start', key: occ.key, startMs, endMs: occ.endMs });
       a.setPreview({ key: occ.key, startMs, endMs: occ.endMs });
     }
@@ -153,7 +178,9 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
     }
     const final = d && d.kind !== 'create' ? d : null;
     end();
-    if (final && (final.startMs !== spec.occ.startMs || final.endMs !== spec.occ.endMs)) void a.moveOccurrence(spec.occ, final.startMs, final.endMs);
+    if (!final) return;
+    const target: MoveTarget = final.kind === 'move' ? final.to : { allDay: false, startMs: final.startMs, endMs: final.endMs };
+    if (!sameTarget(spec.occ, target)) void a.moveOccurrence(spec.occ, target);
   };
   handlers.current.key = (e) => { if (e.key === 'Escape' && pending.current) { e.stopPropagation(); end(); } };
 
@@ -181,8 +208,10 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
     const segs: Seg[] = [];
     for (const occ of timed) {
       const dragging = !!drag && drag.kind !== 'create' && drag.key === occ.key;
-      const s = dragging ? (drag as { startMs: number }).startMs : occ.startMs;
-      const e = dragging ? (drag as { endMs: number }).endMs : occ.endMs;
+      let s = occ.startMs;
+      let e = occ.endMs;
+      if (dragging && drag.kind === 'move' && !drag.to.allDay) { s = drag.to.startMs; e = drag.to.endMs; }
+      else if (dragging && drag.kind !== 'move') { s = drag.startMs; e = drag.endMs; }
       const c = clip(s, e, d, zone);
       if (c) segs.push({ occ, startMs: s, endMs: e, dragging, ...c });
     }
@@ -196,7 +225,7 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
 
   return (
     <div className="tg" ref={scrollRef} style={{ '--n': n } as CSSProperties} data-testid="timegrid">
-      <div className="tg-head">
+      <div className="tg-head" ref={headRef}>
         <div className="tg-corner" title={zone}>{zoneShort}</div>
         {dates.map((d) => (
           <button key={d} className={`tg-dayhead${d === today ? ' is-today' : ''}`} onClick={() => { api.setDate(d); if (n > 1) api.setPrefs({ view: 'day' }); }} aria-label={`Open ${d}`}>
@@ -205,7 +234,7 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
           </button>
         ))}
         <div className="tg-ad-label">all-day</div>
-        {dates.map((d) => {
+        {dates.map((d, i) => {
           const here = allDay.filter((o) => o.startDate <= d && d < o.endDate);
           return (
             <div
@@ -219,9 +248,10 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
                 return (
                   <button
                     key={o.key}
-                    className={`chip${o.startDate < d ? ' chip--l' : ''}${addDays(d, 1) < o.endDate ? ' chip--r' : ''}${api.selected === o.event.id ? ' is-sel' : ''}`}
+                    className={`chip${o.startDate < d ? ' chip--l' : ''}${addDays(d, 1) < o.endDate ? ' chip--r' : ''}${api.selected === o.event.id ? ' is-sel' : ''}${dragged?.key === o.key ? ' is-dragging' : ''}${o.event.readOnly ? ' is-ro' : ''}`}
                     style={{ '--ev': color(o) } as CSSProperties}
-                    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); api.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }}
+                    onPointerDown={(e) => press(e, { kind: 'move', occ: o, seg: null, el: e.currentTarget, idx: i })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { const r = e.currentTarget.getBoundingClientRect(); api.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } }}
                   >{startsHere ? o.event.title : ' '}</button>
                 );
               })}
@@ -235,7 +265,7 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
           {hours.map((h) => <span key={h} className="tg-hour" style={{ top: h * HOUR_H }}>{minLabel(h * 60, prefs.hour12)}</span>)}
         </div>
         <div className="tg-cols" ref={colsRef}>
-          {perDay.map(({ date, segs, placed }) => {
+          {perDay.map(({ date, segs, placed }, idx) => {
             const jd = jellyByDate.get(date);
             return (
               <div key={date} className={`tg-col${date === today ? ' is-today' : ''}`} data-date={date} onPointerDown={(e) => press(e, { kind: 'create' })}>
@@ -277,13 +307,13 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
                         role="button"
                         tabIndex={0}
                         aria-label={`${o.event.title}, ${timeLabel(s.startMs, zone, prefs.hour12)} to ${timeLabel(s.endMs, zone, prefs.hour12)}`}
-                        onPointerDown={(e) => press(e, { kind: 'move', occ: o, seg: s, el: e.currentTarget })}
+                        onPointerDown={(e) => press(e, { kind: 'move', occ: o, seg: s, el: e.currentTarget, idx })}
                         onKeyDown={(e) => { if (e.key === 'Enter') { const r = e.currentTarget.getBoundingClientRect(); api.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } }}
                       >
-                        {s.first && !o.event.readOnly && <span className="ev-rz ev-rz--top" onPointerDown={(e) => press(e, { kind: 'start', occ: o, seg: s, el: e.currentTarget })} />}
+                        {s.first && !o.event.readOnly && <span className="ev-rz ev-rz--top" onPointerDown={(e) => press(e, { kind: 'start', occ: o, seg: s, el: e.currentTarget, idx })} />}
                         <span className="ev-title">{o.event.title}</span>
                         <span className="ev-time">{timeLabel(s.startMs, zone, prefs.hour12)} – {timeLabel(s.endMs, zone, prefs.hour12)}</span>
-                        {s.last && !o.event.readOnly && <span className="ev-rz ev-rz--bottom" onPointerDown={(e) => press(e, { kind: 'end', occ: o, seg: s, el: e.currentTarget })} />}
+                        {s.last && !o.event.readOnly && <span className="ev-rz ev-rz--bottom" onPointerDown={(e) => press(e, { kind: 'end', occ: o, seg: s, el: e.currentTarget, idx })} />}
                       </div>
                     </div>
                   );

@@ -30,9 +30,19 @@ export interface TimeRange { readonly timeMin: string; readonly timeMax: string 
 export interface GoogleApi {
   listCalendars(): Promise<GoogleCalendarInfo[]>;
   listEvents(calendarId: string, range: TimeRange, calendarTz?: string): Promise<CalEvent[]>;
-  createEvent(calendarId: string, event: CalEvent): Promise<CalEvent>;
-  updateEvent(calendarId: string, googleId: string, event: CalEvent): Promise<CalEvent>;
+  /** events.get. A series master comes back with `rawRecurrence`. */
+  getEvent(calendarId: string, googleId: string): Promise<CalEvent>;
+  /** events.insert. `recurrence` (RRULE lines) makes it a series. */
+  createEvent(calendarId: string, event: CalEvent, recurrence?: readonly string[]): Promise<CalEvent>;
+  /**
+   * events.patch. Pass an instance id (`<masterId>_<start>`) to change one occurrence, the master id to change the
+   * whole series. `recurrence` replaces the master's RRULE lines.
+   */
+  updateEvent(calendarId: string, googleId: string, event: CalEvent, recurrence?: readonly string[]): Promise<CalEvent>;
+  /** events.delete. An instance id cancels that occurrence only; the master id deletes the series. */
   deleteEvent(calendarId: string, googleId: string): Promise<void>;
+  /** events.move: changes the calendar an event (or a whole series, by master id) lives in. The event id stays the same. */
+  moveEvent(calendarId: string, googleId: string, destinationCalendarId: string): Promise<CalEvent>;
 }
 
 export type AuthStatus = 'unconfigured' | 'signed-out' | 'connecting' | 'connected' | 'expired' | 'error';

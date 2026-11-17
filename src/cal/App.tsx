@@ -5,7 +5,7 @@ import type { View } from './model';
 import { useCalendar } from './useCalendar';
 import type { CalApi } from './useCalendar';
 import { AgendaView } from './ui/AgendaView';
-import { Settings, Shortcuts } from './ui/Dialogs';
+import { ScopeDialog, Settings, Shortcuts } from './ui/Dialogs';
 import { EventEditor } from './ui/EventEditor';
 import { IconAlert, IconChevL, IconChevR, IconJelly, IconMenu, IconOffline, IconPlus, IconX } from './ui/icons';
 import { JellyEditor } from './ui/JellyEditor';
@@ -86,7 +86,7 @@ export function App() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); api.undo(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (api.editor || settings || help || jellyEdit) { if (e.key === '?' ) setHelp(true); return; }
+      if (api.editor || settings || help || jellyEdit || api.scopeAsk) { if (e.key === '?' ) setHelp(true); return; }
       const k = e.key;
       const views: Record<string, View> = { d: 'day', w: 'week', m: 'month', a: 'agenda' };
       if (k === 't') api.toToday();
@@ -103,7 +103,7 @@ export function App() {
       else if (k === '?') setHelp(true);
       else if ((k === 'Delete' || k === 'Backspace') && api.selected) {
         const occ = api.occurrences.find((o) => o.event.id === api.selected);
-        if (occ) { e.preventDefault(); void api.deleteOccurrence(occ, 'all'); api.setSelected(null); }
+        if (occ) { e.preventDefault(); void api.requestDelete(occ); api.setSelected(null); }
       } else if (k === 'Escape') api.setSelected(null);
     };
     window.addEventListener('keydown', on);
@@ -135,6 +135,7 @@ export function App() {
       </main>
       {api.editor && <EventEditor key={`${api.editor.occ?.key ?? 'new'}-${api.editor.mode}-${api.editor.draft.startDate}-${api.editor.draft.startTime}`} api={api} />}
       {jellyEdit && !api.editor && <JellyEditor api={api} id={jellyEdit.id} anchor={jellyEdit.rect} onClose={() => setJellyEdit(null)} />}
+      {api.scopeAsk && <ScopeDialog key={api.scopeAsk.kind} api={api} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {settings && <Settings api={api} onClose={() => setSettings(false)} />}
       <div className="toasts" aria-live="polite">

@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
+import type { Scope } from '../series';
 import type { CalApi } from '../useCalendar';
 import { IconX } from './icons';
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     window.addEventListener('keydown', on, true);
@@ -60,6 +62,31 @@ export function Settings({ api, onClose }: { api: CalApi; onClose: () => void })
           <small>Stored in {api.storageKind === 'indexeddb' ? 'this browser (IndexedDB)' : api.storageKind === 'localstorage' ? 'this browser (localStorage)' : 'memory only: it will be lost on reload'}.</small>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+const SCOPES: readonly [Scope, string][] = [['this', 'This event'], ['following', 'This and following events'], ['all', 'All events']];
+
+/** "Which events?" for a repeating event: this one, this and the ones after it, or the whole series. */
+export function ScopeDialog({ api }: { api: CalApi }) {
+  const ask = api.scopeAsk!;
+  const [scope, setScope] = useState<Scope>('this');
+  const verb = ask.kind === 'delete' ? 'Delete' : ask.kind === 'move' ? 'Move' : 'Save';
+  const close = () => api.answerScope(null);
+  return (
+    <Modal title={ask.title} onClose={close}>
+      <form className="scope" onSubmit={(e) => { e.preventDefault(); api.answerScope(scope); }}>
+        <div role="radiogroup" aria-label={ask.kind === 'delete' ? 'Delete which events' : 'Change which events'}>
+          {SCOPES.map(([v, l]) => (
+            <label key={v} className={`scope-opt${scope === v ? ' is-on' : ''}`}>
+              <input type="radio" name="scope" value={v} checked={scope === v} onChange={() => setScope(v)} autoFocus={v === 'this'} />
+              <span className="scope-dot" aria-hidden="true" />{l}
+            </label>
+          ))}
+        </div>
+        <footer><button type="button" className="btn btn--ghost" onClick={close}>Cancel</button><button type="submit" className={`btn ${ask.kind === 'delete' ? 'btn--danger' : 'btn--primary'}`}>{verb}</button></footer>
+      </form>
     </Modal>
   );
 }

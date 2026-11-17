@@ -129,12 +129,14 @@ export function* ruleDates(rule: RecurrenceRule, base: string, from: string, end
  * Toronto meeting stays 09:00 Toronto across DST while the display zone's wall time may shift.
  */
 export function expandEvent(event: CalEvent, rangeStart: number, rangeEnd: number, displayZone: string): Occurrence[] {
-  const make = (startMs: number, endMs: number, key: string): Occurrence => {
+  const make = (startMs: number, endMs: number, key: string, instanceDate?: string): Occurrence => {
+    const inst = instanceDate ?? event.originalDate;
+    const extra = inst ? { instanceDate: inst } : {};
     if (event.allDay) {
       const startDate = localDateOf(startMs, displayZone);
-      return { key, event, allDay: true, startMs, endMs, startDate, endDate: localDateOf(endMs, displayZone) };
+      return { key, event, allDay: true, startMs, endMs, startDate, endDate: localDateOf(endMs, displayZone), ...extra };
     }
-    return { key, event, allDay: false, startMs, endMs, startDate: localDateOf(startMs, displayZone), endDate: localDateOf(Math.max(startMs, endMs - 1), displayZone) };
+    return { key, event, allDay: false, startMs, endMs, startDate: localDateOf(startMs, displayZone), endDate: localDateOf(Math.max(startMs, endMs - 1), displayZone), ...extra };
   };
   const overlaps = (s: number, e: number) => s < rangeEnd && Math.max(e, s + 1) > rangeStart;
 
@@ -153,7 +155,7 @@ export function expandEvent(event: CalEvent, rangeStart: number, rangeEnd: numbe
       if (event.exdates?.includes(d)) continue;
       const s = toMs(d);
       const e = toMs(addDays(d, spanDays));
-      if (overlaps(s, e)) out.push(make(s, e, `${event.id}@${d}`));
+      if (overlaps(s, e)) out.push(make(s, e, `${event.id}@${d}`, d));
     }
     return out;
   }
@@ -171,7 +173,7 @@ export function expandEvent(event: CalEvent, rangeStart: number, rangeEnd: numbe
   for (const d of ruleDates(event.recurrence, baseDate, from, to)) {
     if (event.exdates?.includes(d)) continue;
     const s = wallToInstant(d, hhmm, event.tz).epochMs;
-    if (overlaps(s, s + dur)) out.push(make(s, s + dur, `${event.id}@${d}`));
+    if (overlaps(s, s + dur)) out.push(make(s, s + dur, `${event.id}@${d}`, d));
   }
   return out;
 }
@@ -180,4 +182,16 @@ export function expandAll(events: readonly CalEvent[], rangeStart: number, range
   const out: Occurrence[] = [];
   for (const e of events) out.push(...expandEvent(e, rangeStart, rangeEnd, displayZone));
   return out.sort((a, b) => a.startMs - b.startMs || b.endMs - a.endMs || (a.key < b.key ? -1 : 1));
+}
+
+/** Local date the series' first occurrence falls on, in the series' zone. */
+export function seriesBaseDate(e: CalEvent): string {
+  return e.allDay ? e.start : localDateOf(Date.parse(e.start), e.tz);
+}
+
+/** How many occurrences a rule produces strictly before `beforeDate` (used to shorten COUNT when a series is split). */
+export function occurrencesBefore(rule: RecurrenceRule, base: string, beforeDate: string): number {
+  let n = 0;
+  for (const _ of ruleDates(rule, base, base, addDays(beforeDate, -1))) n += 1;
+  return n;
 }

@@ -68,7 +68,7 @@ export type BuildResult = { ok: true; event: CalEvent } | { ok: false; error: st
  * Builds the stored event from a draft. For an occurrence of a recurring local series the whole series
  * moves by the same offset the user applied to this occurrence.
  */
-export function buildEvent(draft: Draft, zone: string, ctx: { base: CalEvent | null; occ: Occurrence | null; newId: () => string; source: 'local' | 'google' }): BuildResult {
+export function buildEvent(draft: Draft, zone: string, ctx: { base: CalEvent | null; occ: Occurrence | null; newId: () => string; source: 'local' | 'google'; existingRule?: RecurrenceRule }): BuildResult {
   const { base, occ } = ctx;
   const title = draft.title.trim() || '(No title)';
   const common = {
@@ -80,15 +80,22 @@ export function buildEvent(draft: Draft, zone: string, ctx: { base: CalEvent | n
     ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
     ...(base?.googleId ? { googleId: base.googleId } : {}),
     ...(base?.recurringEventId ? { recurringEventId: base.recurringEventId } : {}),
+    ...(base?.originalDate ? { originalDate: base.originalDate } : {}),
     ...(base?.htmlLink ? { htmlLink: base.htmlLink } : {}),
     ...(base?.exdates ? { exdates: base.exdates } : {}),
   };
-  const rule = ruleFor(draft.repeat, draft.startDate, base?.recurrence);
+  const rule = ruleFor(draft.repeat, draft.startDate, ctx.existingRule ?? base?.recurrence);
   const recur = rule ? { recurrence: rule } : {};
 
   if (draft.allDay) {
     if (draft.endDate < draft.startDate) return { ok: false, error: 'The end date is before the start date.' };
     const ev: CalEvent = { ...common, allDay: true, start: draft.startDate, end: addDays(draft.endDate, 1), tz: base?.tz ?? zone, ...recur };
+    if (occ && base?.recurrence && !base.allDay) {
+      // series changes from timed to all-day: keep it on the same dates, moved by what the user did to this occurrence
+      const baseDate = localDateOf(Date.parse(base.start), base.tz);
+      const start = addDays(baseDate, diffDays(occ.startDate, draft.startDate));
+      return { ok: true, event: { ...ev, start, end: addDays(start, diffDays(draft.startDate, addDays(draft.endDate, 1))), tz: base.tz } };
+    }
     if (occ && base?.recurrence && base.allDay) {
       const shift = diffDays(occ.startDate, draft.startDate);
       return { ok: true, event: { ...ev, start: addDays(base.start, shift), end: addDays(base.start, shift + diffDays(draft.startDate, addDays(draft.endDate, 1))) } };
@@ -98,6 +105,12 @@ export function buildEvent(draft: Draft, zone: string, ctx: { base: CalEvent | n
   const startMs = instantAt(draft.startDate, hhmmToMin(draft.startTime), zone);
   const endMs = instantAt(draft.endDate, hhmmToMin(draft.endTime), zone);
   if (endMs <= startMs) return { ok: false, error: 'The event must end after it starts.' };
+  if (occ && base?.recurrence && base.allDay) {
+    // series changes from all-day to timed
+    const sd = addDays(base.start, diffDays(occ.startDate, draft.startDate));
+    const s = instantAt(sd, hhmmToMin(draft.startTime), zone);
+    return { ok: true, event: { ...common, allDay: false, start: new Date(s).toISOString(), end: new Date(s + (endMs - startMs)).toISOString(), tz: zone, ...recur } };
+  }
   if (occ && base?.recurrence && !base.allDay) {
     const bs = Date.parse(base.start);
     const be = Date.parse(base.end);
@@ -110,3 +123,13 @@ export function buildEvent(draft: Draft, zone: string, ctx: { base: CalEvent | n
 
 /** Snap minutes to a grid step. */
 export const snap = (min: number, step = 15): number => Math.round(min / step) * step;
+
+/** Where a drag drops an occurrence: a day span (all-day) or an exact time range. */
+export type MoveTarget = { allDay: true; startDate: string; /** exclusive */ endDate: string } | { allDay: false; startMs: number; endMs: number };
+
+/** The same occurrence moved by whole days, keeping its time of day. */
+export function shiftByDays(o: Occurrence, days: number, zone: string): MoveTarget {
+  if (o.allDay) return { allDay: true, startDate: addDays(o.startDate, days), endDate: addDays(o.endDate, days) };
+  const startMs = instantAt(addDays(localDateOf(o.startMs, zone), days), wallMinutes(o.startMs, zone), zone);
+  return { allDay: false, startMs, endMs: startMs + (o.endMs - o.startMs) };
+}

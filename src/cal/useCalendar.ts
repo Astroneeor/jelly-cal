@@ -1,13 +1,14 @@
 /** App state: local events and prefs (persisted), Google events (via GoogleSync), derived occurrences, jelly layout and undo. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { addDays, dayStartMs, localDateOf, navigate, visibleDates, visibleRange } from './dates';
-import { buildEvent, type Draft } from './editing';
+import { addDays, dayStartMs, localDateOf, minToHhmm, navigate, visibleDates, visibleRange, wallMinutes } from './dates';
+import { buildEvent, draftFromOccurrence, type Draft, type MoveTarget } from './editing';
 import { createGoogle, type GoogleWiring } from './google';
 import { GoogleApiError } from './google/types';
 import { gcalCalendarId } from './google/mapping';
 import { jellyBounds, solveJellyDay, type JellyDay } from './jelly';
 import { LOCAL_CALENDARS, type CalEvent, type CalendarInfo, type JellyTask, type Occurrence, type Prefs, type View } from './model';
 import { expandAll } from './recurrence';
+import { applyOp, inSeries, planDelete, planEdit, type Scope, type SeriesOp } from './series';
 import { emptyPersisted, openStorage, type CalStorage } from './storage';
 
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -35,6 +36,9 @@ export interface EditorState {
 
 export type CalApi = ReturnType<typeof useCalendar>;
 
+export type SaveResult = { status: 'saved' } | { status: 'cancelled' } | { status: 'error'; error: string };
+export interface ScopeAsk { readonly kind: 'edit' | 'delete' | 'move'; readonly title: string; readonly resolve: (s: Scope | null) => void }
+
 export function useCalendar() {
   const [ready, setReady] = useState(false);
   const [storageKind, setStorageKind] = useState<CalStorage['kind']>('memory');
@@ -49,6 +53,8 @@ export function useCalendar() {
   const [selected, setSelected] = useState<string | null>(null);
   const [toasts, setToasts] = useState<readonly Toast[]>([]);
   const [preview, setPreview] = useState<{ key: string; startMs: number; endMs: number } | null>(null);
+  const [scopeAsk, setScopeAsk] = useState<ScopeAsk | null>(null);
+  const localRef = useRef<readonly CalEvent[]>([]);
   const undoStack = useRef<(() => void)[]>([]);
   const toastSeq = useRef(1);
 
@@ -67,6 +73,7 @@ export function useCalendar() {
       const p = await st.load().catch(() => emptyPersisted());
       if (!live) return;
       setStorageKind(st.kind);
+      localRef.current = p.events;
       setLocalEvents(p.events);
       setLocalCalendars(p.calendars.length ? p.calendars : LOCAL_CALENDARS);
       setJelly(p.jelly);
@@ -85,8 +92,17 @@ export function useCalendar() {
   }, [persist]);
 
   const commitLocal = useCallback((fn: (l: readonly CalEvent[]) => readonly CalEvent[]) => {
-    setLocalEvents((l) => { const n = fn(l); persist('events', n); return n; });
+    const n = fn(localRef.current);
+    localRef.current = n;
+    setLocalEvents(n);
+    persist('events', n);
   }, [persist]);
+  /** Applies a series plan to the local events and returns the op that reverses it. */
+  const applyLocalOp = useCallback((op: SeriesOp): SeriesOp => {
+    const r = applyOp(localRef.current, op);
+    commitLocal(() => r.list);
+    return r.inverse;
+  }, [commitLocal]);
   const commitJelly = useCallback((fn: (l: readonly JellyTask[]) => readonly JellyTask[]) => {
     setJelly((l) => { const n = fn(l); persist('jelly', n); return n; });
   }, [persist]);
@@ -185,58 +201,131 @@ export function useCalendar() {
     return localCalendars.find((c) => !hidden.has(c.id))?.id ?? localCalendars[0]?.id ?? 'local:personal';
   }, [calById, prefs.defaultCalendarId, hidden, localCalendars]);
 
-  const saveDraft = useCallback(async (ed: EditorState, draft: Draft): Promise<string | null> => {
-    const base = ed.occ?.event ?? null;
+  const askScope = useCallback((kind: ScopeAsk['kind'], _occ?: Occurrence): Promise<Scope | null> => new Promise((resolve) => {
+    setScopeAsk({ kind, title: kind === 'delete' ? 'Delete recurring event' : kind === 'move' ? 'Move recurring event' : 'Edit recurring event', resolve });
+  }), []);
+  const answerScope = useCallback((s: Scope | null) => { setScopeAsk((a) => { a?.resolve(s); return null; }); }, []);
+
+  /** Writes a draft over an occurrence (or creates a new event when occ is null). `scope` only matters for repeating events. */
+  const applyDraft = useCallback(async (occ: Occurrence | null, draft: Draft, scope: Scope): Promise<string | null> => {
+    const base = occ?.event ?? null;
     const target = calById.get(draft.calendarId);
     if (target?.readOnly) return 'That calendar is read-only.';
-    const built = buildEvent(draft, zone, { base, occ: ed.occ, newId, source: sourceFor(draft.calendarId) });
+    const destSource = sourceFor(draft.calendarId);
+    const all = localRef.current;
+
+    if (!base || !occ) {
+      const built = buildEvent(draft, zone, { base: null, occ: null, newId, source: destSource });
+      if (!built.ok) return built.error;
+      const saved = await putEvent(built.event, true);
+      if (saved) { setSelected(saved.id); pushUndo('Event created', () => { void dropEvent(saved); }); }
+      return null;
+    }
+    const series = inSeries(base, all);
+
+    // local -> local (including series)
+    if (base.source === 'local' && destSource === 'local') {
+      const r = planEdit(all, occ, series ? scope : 'all', draft, { zone, newId, source: 'local' });
+      if (!r.ok) return r.error;
+      const inverse = applyLocalOp(r.op);
+      setSelected(r.saved.id);
+      pushUndo('Event updated', () => { applyLocalOp(inverse); });
+      return null;
+    }
+
+    // between kinds: create in the target, delete from the source (a Google instance moves as a single event)
+    if (base.source !== destSource) {
+      const built = buildEvent(draft, zone, series && base.source === 'local' ? { base, occ, newId, source: destSource } : { base: null, occ: null, newId, source: destSource });
+      if (!built.ok) return built.error;
+      const made = await putEvent({ ...built.event, id: newId(), source: destSource, calendarId: draft.calendarId } as unknown as CalEvent, true);
+      if (!made) return null;
+      await deleteOccurrence(occ, series && base.source === 'local' ? 'all' : 'this', true);
+      setSelected(made.id);
+      return null;
+    }
+
+    // Google -> Google
+    const sync = wiring.sync;
+    if (!sync) return null;
+    const built = buildEvent(draft, zone, { base, occ: null, newId, source: 'google' });
     if (!built.ok) return built.error;
-    let ev = built.event;
-    // Moving an existing event to a calendar of the other kind: create there, delete here.
-    if (base && sourceFor(draft.calendarId) !== base.source) {
-      const created = await putEvent({ ...ev, id: newId(), source: sourceFor(draft.calendarId), calendarId: draft.calendarId, googleId: undefined } as unknown as CalEvent, true);
-      if (created) await dropEvent(base);
-      return null;
-    }
-    if (base && base.calendarId !== draft.calendarId && base.source === 'google') {
-      toast('Moving an event between Google calendars is not supported yet. Duplicate it instead.', 'error');
-      return null;
-    }
-    ev = { ...ev, source: base?.source ?? sourceFor(draft.calendarId) };
-    const before = base;
-    const saved = await putEvent(ev, !base);
-    if (saved) {
-      setSelected(saved.id);
-      if (before) pushUndo('Event updated', () => { void putEvent(before, false); });
-      else pushUndo('Event created', () => { void dropEvent(saved); });
-    }
+    let origin = base;
+    let edited: CalEvent = built.event;
+    const moved = base.calendarId !== draft.calendarId;
+    try {
+      if (moved) {
+        await sync.move(base, draft.calendarId);
+        const id = `${draft.calendarId}/${base.googleId}`;
+        origin = { ...base, id, calendarId: draft.calendarId };
+        edited = { ...edited, id, calendarId: draft.calendarId };
+      }
+      const orig = draftFromOccurrence(occ, zone);
+      const changed = JSON.stringify({ ...orig, calendarId: '' }) !== JSON.stringify({ ...draft, calendarId: '' });
+      if (!moved || changed) {
+        if (series) { await sync.updateScoped(edited, origin, scope); toast('Repeating event updated'); }
+        else { await sync.update(edited); pushUndo('Event updated', () => { void putEvent(base, false); }); }
+      } else toast('Event moved');
+      setSelected(edited.id);
+    } catch (e) { reportError(e); }
     return null;
-  }, [calById, zone, sourceFor, putEvent, dropEvent, pushUndo, toast]);
+  }, [calById, zone, sourceFor, putEvent, dropEvent, pushUndo, toast, reportError, wiring, applyLocalOp]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const moveOccurrence = useCallback(async (occ: Occurrence, startMs: number, endMs: number) => {
-    const e = occ.event;
-    if (e.readOnly || occ.allDay) return;
-    const bs = Date.parse(e.start);
-    const be = Date.parse(e.end);
-    const next: CalEvent = e.recurrence && e.source === 'local'
-      ? { ...e, start: new Date(bs + (startMs - occ.startMs)).toISOString(), end: new Date(be + (endMs - occ.endMs)).toISOString() }
-      : { ...e, start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() };
-    const saved = await putEvent(next, false);
-    if (saved) pushUndo('Event moved', () => { void putEvent(e, false); });
-  }, [putEvent, pushUndo]);
+  const saveDraft = useCallback(async (ed: EditorState, draft: Draft): Promise<SaveResult> => {
+    let scope: Scope = 'all';
+    if (ed.occ && inSeries(ed.occ.event, localRef.current)) {
+      const s = await askScope('edit', ed.occ);
+      if (!s) return { status: 'cancelled' };
+      scope = s;
+    }
+    const err = await applyDraft(ed.occ, draft, scope);
+    return err ? { status: 'error', error: err } : { status: 'saved' };
+  }, [askScope, applyDraft]);
 
-  const deleteOccurrence = useCallback(async (occ: Occurrence, scope: 'this' | 'all') => {
+  /** Drag and drop: move an occurrence to a new place, possibly switching between all-day and timed. */
+  const moveOccurrence = useCallback(async (occ: Occurrence, to: MoveTarget) => {
     const e = occ.event;
     if (e.readOnly) return;
-    if (e.recurrence && e.source === 'local' && scope === 'this') {
-      const d = occ.startDate;
-      const next = { ...e, exdates: [...(e.exdates ?? []), d] };
-      commitLocal((l) => l.map((x) => (x.id === e.id ? next : x)));
-      pushUndo('Occurrence deleted', () => commitLocal((l) => l.map((x) => (x.id === e.id ? e : x))));
+    let scope: Scope = 'all';
+    if (inSeries(e, localRef.current)) {
+      const s = await askScope('move', occ);
+      if (!s) return;
+      scope = s;
+    }
+    const d = draftFromOccurrence(occ, zone);
+    const draft: Draft = to.allDay
+      ? { ...d, allDay: true, startDate: to.startDate, endDate: addDays(to.endDate, -1) < to.startDate ? to.startDate : addDays(to.endDate, -1) }
+      : { ...d, allDay: false, startDate: localDateOf(to.startMs, zone), startTime: minToHhmm(wallMinutes(to.startMs, zone)), endDate: localDateOf(to.endMs, zone), endTime: minToHhmm(wallMinutes(to.endMs, zone)) };
+    const err = await applyDraft(occ, draft, scope);
+    if (err) toast(err, 'error');
+  }, [zone, askScope, applyDraft, toast]);
+
+  const deleteOccurrence = useCallback(async (occ: Occurrence, scope: Scope, quiet = false) => {
+    const e = occ.event;
+    if (e.readOnly) return;
+    const series = inSeries(e, localRef.current);
+    if (e.source === 'local') {
+      const inverse = applyLocalOp(planDelete(localRef.current, occ, series ? scope : 'all'));
+      if (!quiet) pushUndo(series && scope !== 'all' ? 'Recurring event updated' : 'Event deleted', () => { applyLocalOp(inverse); });
       return;
     }
-    if (await dropEvent(e)) pushUndo('Event deleted', () => { void putEvent(e, true); });
-  }, [commitLocal, dropEvent, putEvent, pushUndo]);
+    try {
+      if (series && wiring.sync) await wiring.sync.removeScoped(e, scope);
+      else if (!(await dropEvent(e))) return;
+      if (!quiet) { if (series) toast('Repeating event updated'); else pushUndo('Event deleted', () => { void putEvent(e, true); }); }
+    } catch (err) { reportError(err); }
+  }, [applyLocalOp, pushUndo, wiring, dropEvent, putEvent, toast, reportError]);
+
+  /** Asks which events to delete when the event repeats; otherwise deletes it. */
+  const requestDelete = useCallback(async (occ: Occurrence) => {
+    if (occ.event.readOnly) return;
+    let scope: Scope = 'all';
+    if (inSeries(occ.event, localRef.current)) {
+      const s = await askScope('delete', occ);
+      if (!s) return;
+      scope = s;
+    }
+    await deleteOccurrence(occ, scope);
+  }, [askScope, deleteOccurrence]);
 
   // editor
   const openNew = useCallback((draft: Draft, anchor: EditorState['anchor']) => { setEditor({ mode: 'new', draft, occ: null, anchor }); }, []);
@@ -280,9 +369,9 @@ export function useCalendar() {
 
   return {
     ready, storageKind, prefs, setPrefs, zone, date, setDate, today, nowMs, view, range, dates,
-    calendars, calById, hidden, defaultCalendar, occurrences, jelly, jellyByDate, localCalendars,
+    calendars, calById, hidden, defaultCalendar, occurrences, allEvents, jelly, jellyByDate, localCalendars,
     google: wiring, gsnap,
-    editor, openNew, openEdit, closeEditor, saveDraft, moveOccurrence, deleteOccurrence,
+    editor, openNew, openEdit, closeEditor, saveDraft, moveOccurrence, deleteOccurrence, requestDelete, scopeAsk, answerScope,
     selected, setSelected, preview, setPreview,
     toasts, toast, dismissToast, undo, go, toToday,
     addJelly, updateJelly, removeJelly, loadSample,

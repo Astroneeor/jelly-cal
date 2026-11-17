@@ -1,5 +1,5 @@
 /** Wires the Google pieces from build configuration. With no client id there is nothing to wire: the app is a local calendar. */
-import { addDays, instantAt } from '../dates';
+import { addDays, instantAt, weekday } from '../dates';
 import type { CalEvent } from '../model';
 import { GisAuth, readClientId } from './auth';
 import { FakeAuth, FakeGoogleApi } from './fake';
@@ -28,6 +28,12 @@ function demoEvents(zone: string, today: string): Record<string, CalEvent[]> {
   for (let d = -14; d < 28; d += 1) out.push(mk(d, `sd${d}`, 'Team standup', today, 9 * 60 + 30, 9 * 60 + 45));
   out.push(mk(0, 'rev', 'Design review', today, 14 * 60, 15 * 60 + 30), mk(0, 'sam', '1:1 with Sam', today, 14 * 60 + 30, 15 * 60), mk(1, 'plan', 'Quarter planning', today, 10 * 60, 12 * 60));
   out.push({ id: 'google:work@example.com/off', googleId: 'off', calendarId: 'google:work@example.com', source: 'google', title: 'Offsite', allDay: true, start: addDays(today, 3), end: addDays(today, 5), tz: zone });
+  // A repeating event, so series editing can be tried in the demo: every week on today's weekday.
+  out.push({
+    id: 'google:work@example.com/wk', googleId: 'wk', calendarId: 'google:work@example.com', source: 'google', title: 'Weekly review', allDay: false,
+    start: new Date(instantAt(addDays(today, -21), 16 * 60, zone)).toISOString(), end: new Date(instantAt(addDays(today, -21), 16 * 60 + 30, zone)).toISOString(), tz: zone,
+    recurrence: { freq: 'WEEKLY', interval: 1, byDay: [weekday(today)] },
+  });
   return { 'work@example.com': out };
 }
 
@@ -36,6 +42,7 @@ export function createGoogle(zone: string, today: string): GoogleWiring {
     const auth = new FakeAuth('signed-out');
     const api = new FakeGoogleApi([
       { id: 'work@example.com', name: 'Work (demo Google)', color: '#e5848b', primary: true, accessRole: 'owner', timeZone: zone },
+      { id: 'home@example.com', name: 'Home (demo Google)', color: '#59c3d6', primary: false, accessRole: 'owner', timeZone: zone },
       { id: 'holidays', name: 'Holidays (demo Google)', color: '#6fcf97', primary: false, accessRole: 'reader', timeZone: zone },
     ], demoEvents(zone, today));
     return { configured: true, mock: true, sync: new GoogleSync(auth, api), hadSession: false };

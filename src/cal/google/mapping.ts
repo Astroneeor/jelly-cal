@@ -5,7 +5,7 @@ import type { GoogleCalendarInfo } from './types';
 
 export const gcalCalendarId = (googleCalId: string): string => `google:${googleCalId}`;
 
-export interface GEventTime { date?: string; dateTime?: string; timeZone?: string }
+export interface GEventTime { date?: string | null; dateTime?: string | null; timeZone?: string | null }
 export interface GEvent {
   id?: string;
   status?: string;
@@ -34,6 +34,7 @@ export function fromGoogle(g: GEvent, cal: Pick<GoogleCalendarInfo, 'id' | 'acce
     ...(g.htmlLink ? { htmlLink: g.htmlLink } : {}),
     ...(g.recurringEventId ? { recurringEventId: g.recurringEventId } : {}),
     ...(rule ? { recurrence: rule } : {}),
+    ...(g.recurrence?.length ? { rawRecurrence: g.recurrence } : {}),
     ...(readOnly ? { readOnly: true } : {}),
   };
   if (g.start.date) {
@@ -46,16 +47,20 @@ export function fromGoogle(g: GEvent, cal: Pick<GoogleCalendarInfo, 'id' | 'acce
   return { ...base, allDay: false, start: new Date(s).toISOString(), end: new Date(e).toISOString(), tz: g.start.timeZone ?? cal.timeZone ?? fallbackTz };
 }
 
-/** Body for events.insert / events.patch. `withRecurrence` is only true for a brand-new series. */
-export function toGoogle(ev: CalEvent, withRecurrence: boolean): GEvent {
+/**
+ * Body for events.insert / events.patch. `withRecurrence` is only true for a brand-new series; `recurrence` (raw lines)
+ * overrides it. A patch names the unused half of start/end as null so an all-day <-> timed change is accepted.
+ */
+export function toGoogle(ev: CalEvent, withRecurrence: boolean, recurrence?: readonly string[], patch = false): GEvent {
   const body: GEvent = { summary: ev.title, description: ev.description ?? '', location: ev.location ?? '' };
   if (ev.allDay) {
-    body.start = { date: ev.start };
-    body.end = { date: diffDays(ev.start, ev.end) >= 1 ? ev.end : addDays(ev.start, 1) };
+    body.start = { date: ev.start, ...(patch ? { dateTime: null, timeZone: null } : {}) };
+    body.end = { date: diffDays(ev.start, ev.end) >= 1 ? ev.end : addDays(ev.start, 1), ...(patch ? { dateTime: null, timeZone: null } : {}) };
   } else {
-    body.start = { dateTime: ev.start, timeZone: ev.tz };
-    body.end = { dateTime: ev.end, timeZone: ev.tz };
+    body.start = { dateTime: ev.start, timeZone: ev.tz, ...(patch ? { date: null } : {}) };
+    body.end = { dateTime: ev.end, timeZone: ev.tz, ...(patch ? { date: null } : {}) };
   }
-  if (withRecurrence && ev.recurrence) body.recurrence = [formatRRule(ev.recurrence)];
+  if (recurrence) body.recurrence = [...recurrence];
+  else if (withRecurrence && ev.recurrence) body.recurrence = [formatRRule(ev.recurrence)];
   return body;
 }

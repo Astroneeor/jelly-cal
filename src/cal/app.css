@@ -336,3 +336,30 @@ kbd { font: 500 var(--fs-micro)/1 var(--font); color: var(--text-2); background:
   .modal { width: calc(100vw - 24px); }
 }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
+
+/* scope dialog: which events of a repeating series */
+.scope { padding: 2px 18px 16px; display: grid; gap: 14px; }
+.scope-opt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--r-ctl); cursor: pointer; color: var(--text-2); transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.scope-opt:hover { background: var(--bg-3); color: var(--text); }
+.scope-opt.is-on { color: var(--text); }
+.scope-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.scope-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--text-3); display: grid; place-items: center; flex: none; }
+.scope-opt.is-on .scope-dot { border-color: var(--accent); }
+.scope-opt.is-on .scope-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.scope-opt input:focus-visible + .scope-dot { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scope footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* month: continuous bars, lane gaps, drag to move */
+.mv-gap { height: 20px; flex: none; pointer-events: none; }
+.mv-chip { flex: none; user-select: none; -webkit-user-select: none; }
+.mv-chip--l { margin-left: -4px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 10px; }
+.mv-chip--r { margin-right: -4px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mv-chip.is-dragging, .chip.is-dragging { opacity: 0.35; }
+.mv-chip.is-ro, .chip.is-ro { cursor: default; }
+.mv.is-dragging, .mv.is-dragging * { cursor: grabbing !important; }
+.mv-cell.is-drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mv-ghost { position: fixed; z-index: 55; pointer-events: none; max-width: 180px; height: 22px; padding: 0 9px; display: flex; align-items: center; border-radius: 5px; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--ev) 38%, var(--bg-2)); color: var(--text); box-shadow: var(--shadow-pop); }
+@media (max-width: 759px) {
+  .mv-gap { height: 6px; flex-basis: 100%; }
+  .mv-chip--l, .mv-chip--r { margin-left: 0; margin-right: 0; }
+}
