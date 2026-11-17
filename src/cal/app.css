@@ -391,3 +391,7 @@ kbd { font: 500 var(--fs-micro)/1 var(--font); color: var(--text-2); background:
 .set-out--error p { color: var(--danger); }
 .set-out ul { margin: 6px 0 0; padding-left: 16px; color: var(--text-2); max-height: 112px; overflow: auto; display: grid; gap: 2px; }
 .set .set-data .set-row select { max-width: 150px; }
+.ed-fields > *, .ed-pair > * { min-width: 0; }
+.ed-pair { min-width: 0; }
+.timein input { width: 100%; }
+@media (max-width: 759px) { .ed .timelist--up { top: calc(100% + 4px); bottom: auto; max-height: 168px; } } /* the sheet clips a list that opens upward */

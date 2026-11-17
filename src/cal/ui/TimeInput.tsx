@@ -15,7 +15,9 @@ export function TimeInput({ value, onChange, hour12, label, disabled, up }: { va
   useEffect(() => { if (!focused.current) setText(timeText(min, hour12)); }, [min, hour12]);
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'center' });
+    const l = list.current;
+    const on = l?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (l && on) l.scrollTop = on.offsetTop - l.clientHeight / 2 + on.offsetHeight / 2; // not scrollIntoView: it also scrolls the sheet sideways
   }, [open]);
 
   const commit = (m: number) => { onChange(minToHhmm(m)); setText(timeText(m, hour12)); };
