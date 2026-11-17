@@ -1,0 +1,54 @@
+/** Wires the Google pieces from build configuration. With no client id there is nothing to wire: the app is a local calendar. */
+import { addDays, instantAt } from '../dates';
+import type { CalEvent } from '../model';
+import { GisAuth, readClientId } from './auth';
+import { FakeAuth, FakeGoogleApi } from './fake';
+import { RestGoogleApi } from './rest';
+import { GoogleSync } from './sync';
+
+export interface GoogleWiring {
+  readonly configured: boolean;
+  readonly mock: boolean;
+  readonly sync: GoogleSync | null;
+  /** True when the last browser session was connected, so a silent reconnect is worth trying. */
+  readonly hadSession: boolean;
+}
+
+// Read by name so the bundler inlines only these two values. A Google OAuth *client id* is public by design; there is no secret.
+const CLIENT_ID = readClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+const MOCK = import.meta.env.VITE_GOOGLE_MOCK === '1';
+export const googleConfigured = CLIENT_ID !== '' || MOCK;
+
+function demoEvents(zone: string, today: string): Record<string, CalEvent[]> {
+  const mk = (n: number, id: string, title: string, date: string, from: number, to: number, extra: Partial<CalEvent> = {}): CalEvent => ({
+    id: `google:work@example.com/${id}`, googleId: id, calendarId: 'google:work@example.com', source: 'google', title, allDay: false,
+    start: new Date(instantAt(addDays(date, n), from, zone)).toISOString(), end: new Date(instantAt(addDays(date, n), to, zone)).toISOString(), tz: zone, ...extra,
+  });
+  const out: CalEvent[] = [];
+  for (let d = -14; d < 28; d += 1) out.push(mk(d, `sd${d}`, 'Team standup', today, 9 * 60 + 30, 9 * 60 + 45));
+  out.push(mk(0, 'rev', 'Design review', today, 14 * 60, 15 * 60 + 30), mk(0, 'sam', '1:1 with Sam', today, 14 * 60 + 30, 15 * 60), mk(1, 'plan', 'Quarter planning', today, 10 * 60, 12 * 60));
+  out.push({ id: 'google:work@example.com/off', googleId: 'off', calendarId: 'google:work@example.com', source: 'google', title: 'Offsite', allDay: true, start: addDays(today, 3), end: addDays(today, 5), tz: zone });
+  return { 'work@example.com': out };
+}
+
+export function createGoogle(zone: string, today: string): GoogleWiring {
+  if (MOCK) {
+    const auth = new FakeAuth('signed-out');
+    const api = new FakeGoogleApi([
+      { id: 'work@example.com', name: 'Work (demo Google)', color: '#e5848b', primary: true, accessRole: 'owner', timeZone: zone },
+      { id: 'holidays', name: 'Holidays (demo Google)', color: '#6fcf97', primary: false, accessRole: 'reader', timeZone: zone },
+    ], demoEvents(zone, today));
+    return { configured: true, mock: true, sync: new GoogleSync(auth, api), hadSession: false };
+  }
+  if (!CLIENT_ID) return { configured: false, mock: false, sync: null, hadSession: false };
+  const auth = new GisAuth(CLIENT_ID);
+  let sync: GoogleSync | null = null;
+  const api = new RestGoogleApi({
+    fetch: (...a) => fetch(...a),
+    getToken: (force) => auth.getToken(force),
+    fallbackTz: zone,
+    onRetry: (i) => sync?.announce(`${i.reason}. Retrying in ${Math.ceil(i.waitMs / 1000)}s (attempt ${i.attempt}).`),
+  });
+  sync = new GoogleSync(auth, api);
+  return { configured: true, mock: false, sync, hadSession: auth.hadSession() };
+}
