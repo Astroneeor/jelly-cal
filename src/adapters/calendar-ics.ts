@@ -12,13 +12,13 @@ const MAX_TITLE = 120;
 /** Issues listed one by one; the rest are summed up in a final issue so a hostile file cannot flood the report. */
 export const MAX_ISSUES = 100;
 
-interface Prop {
+export interface Prop {
   readonly name: string;
   readonly params: ReadonlyMap<string, string>;
   readonly value: string;
 }
 
-function unfold(source: string): string[] {
+export function unfold(source: string): string[] {
   const out: string[] = [];
   for (const raw of source.replace(/^﻿/, '').split(/\r\n|\n|\r/)) {
     if ((raw.startsWith(' ') || raw.startsWith('\t')) && out.length > 0) out[out.length - 1] += raw.slice(1);
@@ -44,7 +44,7 @@ function splitOutsideQuotes(s: string, sep: string, once: boolean): string[] {
   return parts;
 }
 
-function parseProp(line: string): Prop | null {
+export function parseProp(line: string): Prop | null {
   const [head, value] = splitOutsideQuotes(line, ':', true);
   if (head === undefined || value === undefined || head === '') return null;
   const [name, ...rawParams] = splitOutsideQuotes(head, ';', false);
@@ -56,11 +56,11 @@ function parseProp(line: string): Prop | null {
   return { name: (name ?? '').toUpperCase(), params, value };
 }
 
-function unescapeText(s: string): string {
+export function unescapeText(s: string): string {
   return s.replace(/\\([nN,;\\])/g, (_m, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 }
 
-function fnv1a(s: string): string {
+export function fnv1a(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i += 1) {
     h ^= s.charCodeAt(i);
@@ -266,11 +266,11 @@ function sortAnchors(a: Anchor[]): Anchor[] {
 
 // ---------------------------------------------------------------- export
 
-const escapeText = (s: string): string =>
+export const escapeText = (s: string): string =>
   s.replace(/\r\n|\r|\n/g, '\n').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
 
 /** Folds at 75 octets (UTF-8), never splitting a code point. */
-function fold(line: string): string {
+export function fold(line: string): string {
   const enc = new TextEncoder();
   const out: string[] = [];
   let cur = '';

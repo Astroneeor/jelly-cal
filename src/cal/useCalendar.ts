@@ -168,6 +168,27 @@ export function useCalendar() {
   }, [toast]);
   const undo = useCallback(() => { const f = undoStack.current.pop(); if (f) f(); }, []);
 
+  /** Adds imported events (and optionally calendars and jelly tasks). Events with an id already present are replaced. One undo restores everything. */
+  const importLocal = useCallback((events: readonly CalEvent[], extra?: { calendars?: readonly CalendarInfo[]; jelly?: readonly JellyTask[] }): { added: number; replaced: number } => {
+    const have = new Set(localRef.current.map((e) => e.id));
+    const replaced = events.filter((e) => have.has(e.id)).length;
+    const inverse = applyLocalOp({ upsert: events, remove: [] });
+    const prevCals = localCalendars;
+    const prevJelly = jelly;
+    if (extra?.calendars?.length) {
+      const known = new Set(prevCals.map((c) => c.id));
+      const add = extra.calendars.filter((c) => !known.has(c.id));
+      if (add.length) { const n = [...prevCals, ...add]; setLocalCalendars(n); persist('calendars', n); }
+    }
+    if (extra?.jelly?.length) commitJelly((l) => [...l.filter((x) => !extra.jelly!.some((j) => j.id === x.id)), ...extra.jelly!]);
+    pushUndo(`Imported ${events.length} event${events.length === 1 ? '' : 's'}`, () => {
+      applyLocalOp(inverse);
+      setLocalCalendars(prevCals); persist('calendars', prevCals);
+      commitJelly(() => prevJelly);
+    });
+    return { added: events.length - replaced, replaced };
+  }, [applyLocalOp, localCalendars, jelly, persist, commitJelly, pushUndo]);
+
   const reportError = useCallback((e: unknown) => {
     if (!(e instanceof GoogleApiError)) toast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
     // GoogleApiError is already shown by the Google status banner.
@@ -375,6 +396,6 @@ export function useCalendar() {
     selected, setSelected, preview, setPreview,
     toasts, toast, dismissToast, undo, go, toToday,
     addJelly, updateJelly, removeJelly, loadSample,
-    putEvent, hasEvents: localEvents.length > 0,
+    putEvent, hasEvents: localEvents.length > 0, localEvents, importLocal,
   };
 }

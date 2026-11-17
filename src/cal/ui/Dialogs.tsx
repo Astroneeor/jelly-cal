@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { exportBackup, exportIcs, importBackup, importIcs, MAX_IMPORT_BYTES } from '../io';
 import type { Scope } from '../series';
 import type { CalApi } from '../useCalendar';
 import { IconX } from './icons';
+import { TimeInput } from './TimeInput';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -35,6 +37,75 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
   );
 }
 
+function download(name: string, text: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+interface Outcome { readonly kind: 'ok' | 'error'; readonly text: string; readonly issues: readonly string[] }
+
+/** Export and import of what is stored on this device. Google events stay in Google and are not part of either. */
+function DataSection({ api }: { api: CalApi }) {
+  const file = useRef<HTMLInputElement>(null);
+  const local = api.calendars.filter((c) => c.source === 'local');
+  const [into, setInto] = useState(() => (local.some((c) => c.id === api.defaultCalendar) ? api.defaultCalendar : local[0]?.id ?? 'local:personal'));
+  const [out, setOut] = useState<Outcome | null>(null);
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > MAX_IMPORT_BYTES) { setOut({ kind: 'error', text: 'That file is larger than 4 MB, so nothing was imported.', issues: [] }); return; }
+    try {
+      const text = await f.text();
+      if (/\.json$/i.test(f.name) || text.trimStart().startsWith('{')) {
+        const r = importBackup(text);
+        if (!r.ok) { setOut({ kind: 'error', text: r.error, issues: [] }); return; }
+        const n = api.importLocal(r.data.events, { calendars: r.data.calendars, jelly: r.data.jelly });
+        setOut({ kind: 'ok', text: `Imported ${n.added + n.replaced} events (${n.replaced} replaced) and ${r.data.jelly.length} flexible tasks from the backup.`, issues: r.issues });
+      } else {
+        const r = importIcs(text, { zone: api.zone, calendarId: into, calendarIds: local.map((c) => c.id) });
+        if (r.events.length === 0) { setOut({ kind: 'error', text: 'No events were imported.', issues: r.issues }); return; }
+        const n = api.importLocal(r.events);
+        setOut({ kind: 'ok', text: `Imported ${n.added + n.replaced} events${n.replaced ? ` (${n.replaced} replaced)` : ''}.`, issues: r.issues });
+      }
+    } catch { setOut({ kind: 'error', text: 'That file could not be read.', issues: [] }); }
+  };
+
+  return (
+    <section className="set-data" aria-label="Your data">
+      <h3>Your data</h3>
+      <div className="set-row">
+        <span>Export</span>
+        <span className="set-pair">
+          <button className="btn btn--sm" onClick={() => download(`jelly-calendar-${stamp}.ics`, exportIcs(api.localEvents, { nowMs: Date.now() }), 'text/calendar')}>Calendar (.ics)</button>
+          <button className="btn btn--sm" onClick={() => download(`jelly-calendar-backup-${stamp}.json`, exportBackup({ events: api.localEvents, calendars: api.localCalendars, jelly: api.jelly, prefs: null }, Date.now()), 'application/json')}>Backup (.json)</button>
+        </span>
+      </div>
+      <div className="set-row">
+        <span>Import</span>
+        <span className="set-pair">
+          <select value={into} onChange={(e) => setInto(e.target.value)} aria-label="Import calendar events into">{local.map((c) => <option key={c.id} value={c.id}>into {c.name}</option>)}</select>
+          <button className="btn btn--sm" onClick={() => file.current?.click()}>Choose file</button>
+          <input ref={file} type="file" accept=".ics,.json,text/calendar,application/json" hidden aria-label="Import file" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+        </span>
+      </div>
+      {out && (
+        <div className={`set-out set-out--${out.kind}`} role="status">
+          <p>{out.text}</p>
+          {out.issues.length > 0 && <ul>{out.issues.map((i, k) => <li key={k}>{i}</li>)}</ul>}
+        </div>
+      )}
+      <small>Reads .ics from other calendars and the .json backup made here. Events from connected Google calendars stay in Google and are not included. Importing a file again replaces events instead of copying them.</small>
+    </section>
+  );
+}
+
 export function Settings({ api, onClose }: { api: CalApi; onClose: () => void }) {
   const p = api.prefs;
   const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return [p.zone]; } })();
@@ -45,18 +116,19 @@ export function Settings({ api, onClose }: { api: CalApi; onClose: () => void })
   return (
     <Modal title="Settings" onClose={onClose}>
       <div className="set">
-        <label><span>Theme</span>{seg(p.theme, [['dark', 'Dark'], ['light', 'Light']], (v) => api.setPrefs({ theme: v }), 'Theme')}</label>
-        <label><span>Time format</span>{seg(p.hour12, [[false, '24-hour'], [true, '12-hour']], (v) => api.setPrefs({ hour12: v }), 'Time format')}</label>
-        <label><span>Week starts</span>{seg<0 | 1>(p.weekStart, [[1, 'Monday'], [0, 'Sunday']], (v) => api.setPrefs({ weekStart: v }), 'Week starts')}</label>
+        <div className="set-row"><span>Theme</span>{seg(p.theme, [['dark', 'Dark'], ['light', 'Light']], (v) => api.setPrefs({ theme: v }), 'Theme')}</div>
+        <div className="set-row"><span>Time format</span>{seg(p.hour12, [[false, '24-hour'], [true, '12-hour']], (v) => api.setPrefs({ hour12: v }), 'Time format')}</div>
+        <div className="set-row"><span>Week starts</span>{seg<0 | 1>(p.weekStart, [[1, 'Monday'], [0, 'Sunday']], (v) => api.setPrefs({ weekStart: v }), 'Week starts')}</div>
         <label><span>Time zone</span>
           <select value={p.zone} onChange={(e) => api.setPrefs({ zone: e.target.value })}>{zoneList.map((z) => <option key={z}>{z}</option>)}</select>
         </label>
-        <label><span>Jelly window</span>
-          <span className="set-pair"><input type="time" value={p.workStart} onChange={(e) => e.target.value && api.setPrefs({ workStart: e.target.value })} aria-label="Jelly window start" /> to <input type="time" value={p.workEnd} onChange={(e) => e.target.value && api.setPrefs({ workEnd: e.target.value })} aria-label="Jelly window end" /></span>
-        </label>
+        <div className="set-row"><span>Jelly window</span>
+          <span className="set-pair"><TimeInput value={p.workStart} hour12={p.hour12} onChange={(v) => api.setPrefs({ workStart: v })} label="Jelly window start" up /> to <TimeInput value={p.workEnd} hour12={p.hour12} onChange={(v) => api.setPrefs({ workEnd: v })} label="Jelly window end" up /></span>
+        </div>
         <label><span>Default calendar</span>
           <select value={p.defaultCalendarId} onChange={(e) => api.setPrefs({ defaultCalendarId: e.target.value })}>{api.calendars.filter((c) => !c.readOnly).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
+        <DataSection api={api} />
         <div className="set-foot">
           <button className="btn" onClick={() => { api.loadSample(); onClose(); }}>Add sample events</button>
           <small>Stored in {api.storageKind === 'indexeddb' ? 'this browser (IndexedDB)' : api.storageKind === 'localstorage' ? 'this browser (localStorage)' : 'memory only: it will be lost on reload'}.</small>

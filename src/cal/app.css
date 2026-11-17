@@ -289,8 +289,8 @@ kbd { font: 500 var(--fs-micro)/1 var(--font); color: var(--text-2); background:
 .keys dd { margin: 0; color: var(--text-2); }
 .keys-or { color: var(--text-3); font-size: var(--fs-sm); }
 .set { padding: 4px 18px 18px; display: grid; gap: 4px; }
-.set label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.set label > span:first-child { color: var(--text-2); }
+.set label, .set .set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.set label > span:first-child, .set .set-row > span:first-child { color: var(--text-2); }
 .set select, .set input[type="time"] { background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-ctl); height: 28px; padding: 0 8px; max-width: 220px; }
 .set-pair { display: flex; align-items: center; gap: 6px; color: var(--text-3); }
 .set-foot { display: grid; gap: 8px; padding-top: 14px; justify-items: start; color: var(--text-3); }
@@ -363,3 +363,31 @@ kbd { font: 500 var(--fs-micro)/1 var(--font); color: var(--text-2); background:
   .mv-gap { height: 6px; flex-basis: 100%; }
   .mv-chip--l, .mv-chip--r { margin-left: 0; margin-right: 0; }
 }
+
+/* time field with a 15 minute list, in the app's 12/24 hour format */
+.timein { position: relative; flex: 1; min-width: 0; display: flex; }
+.timein input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.timelist { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-height: 196px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--bg-2); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); font-variant-numeric: tabular-nums; overscroll-behavior: contain; }
+.timelist li { padding: 6px 10px; border-radius: 4px; cursor: pointer; color: var(--text-2); white-space: nowrap; }
+.timelist li:hover { background: var(--bg-3); color: var(--text); }
+.timelist li.is-on { background: var(--accent-soft); color: var(--text); }
+.set .timein { flex: none; width: 92px; }
+.set .timein input { background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-ctl); height: 28px; padding: 0 8px; color: var(--text); outline: none; text-align: center; }
+.set .timein input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.set .timelist { right: 0; left: auto; }
+.ed .timein input { background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-ctl); height: 30px; padding: 0 8px; color: var(--text); outline: none; }
+.ed .timein input:hover { background: var(--bg-4); }
+@media (max-width: 759px) { .ed .timein input { height: 40px; font-size: 16px; } }
+.timelist--up { top: auto; bottom: calc(100% + 4px); }
+
+/* settings: your data */
+.set-data { display: grid; gap: 4px; padding-top: 14px; }
+.set-data h3 { margin: 0 0 2px; font-size: var(--fs-micro); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+.set-data .set-pair { flex-wrap: wrap; justify-content: flex-end; }
+.set-data small { color: var(--text-3); line-height: 1.45; padding-top: 8px; }
+.set-out { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--bg-3); font-size: var(--fs-sm); }
+.set-out p { margin: 0; }
+.set-out--ok p { color: var(--ok); }
+.set-out--error p { color: var(--danger); }
+.set-out ul { margin: 6px 0 0; padding-left: 16px; color: var(--text-2); max-height: 112px; overflow: auto; display: grid; gap: 2px; }
+.set .set-data .set-row select { max-width: 150px; }

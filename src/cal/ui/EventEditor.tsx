@@ -7,6 +7,7 @@ import { inSeries } from '../series';
 import type { CalApi } from '../useCalendar';
 import { IconClock, IconPin, IconRepeat, IconText, IconTrash, IconLock } from './icons';
 import { Popover } from './Popover';
+import { TimeInput } from './TimeInput';
 
 const REPEATS: readonly [RepeatKey, string][] = [['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 
@@ -38,7 +39,7 @@ export function EventEditor({ api }: { api: CalApi }) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (api.scopeAsk) return;
+      if (api.scopeAsk || document.querySelector('[data-timelist-open]')) return;
       if (e.key === 'Escape') { e.stopPropagation(); api.closeEditor(); }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
     };
@@ -62,11 +63,11 @@ export function EventEditor({ api }: { api: CalApi }) {
           <div className="ed-fields">
             <div className="ed-pair">
               <input type="date" value={d.startDate} onChange={(e) => { const v = e.target.value; setD((x) => ({ ...x, startDate: v, endDate: x.endDate < v ? v : x.endDate })); }} aria-label="Start date" disabled={locked} />
-              {!d.allDay && <input type="time" value={d.startTime} step={300} onChange={(e) => set('startTime', e.target.value)} aria-label="Start time" disabled={locked} />}
+              {!d.allDay && <TimeInput value={d.startTime} hour12={api.prefs.hour12} onChange={(v) => set('startTime', v)} label="Start time" disabled={locked} up />}
             </div>
             <div className="ed-pair">
               <input type="date" value={d.endDate} min={d.startDate} onChange={(e) => set('endDate', e.target.value)} aria-label="End date" disabled={locked} />
-              {!d.allDay && <input type="time" value={d.endTime} step={300} onChange={(e) => set('endTime', e.target.value)} aria-label="End time" disabled={locked} />}
+              {!d.allDay && <TimeInput value={d.endTime} hour12={api.prefs.hour12} onChange={(v) => set('endTime', v)} label="End time" disabled={locked} />}
             </div>
             <label className="ed-check"><input type="checkbox" checked={d.allDay} onChange={(e) => set('allDay', e.target.checked)} disabled={locked} /> All day</label>
           </div>

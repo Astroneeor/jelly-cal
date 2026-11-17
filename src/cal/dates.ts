@@ -151,3 +151,29 @@ export function durationLabel(min: number): string {
   const m = min % 60;
   return m ? `${h}h ${m}m` : `${h}h`;
 }
+
+/** Time as typed into a field: "2:30 PM" or "14:30", following the app's 12/24 hour setting. */
+export function timeText(min: number, hour12: boolean): string {
+  const h = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  if (!hour12) return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/**
+ * Reads what a person types: "14:30", "1430", "9", "2pm", "2:30 p.m.", "9.15", "12a". Returns minutes from midnight,
+ * or null when it is not a time. Works the same in both modes, so a 24-hour habit still parses in 12-hour mode.
+ */
+export function parseTimeText(text: string): number | null {
+  const m = /^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d{2}))?\s*(?:([ap])\.?\s*m?\.?)?\s*$/i.exec(text) ?? /^\s*(\d{1,2})(\d{2})\s*(?:([ap])\.?\s*m?\.?)?\s*$/i.exec(text);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mi = m[2] === undefined ? 0 : Number(m[2]);
+  const mer = m[3]?.toLowerCase();
+  if (mi > 59) return null;
+  if (mer) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (mer === 'p' ? 12 : 0);
+  } else if (h > 23) return null;
+  return h * 60 + mi;
+}

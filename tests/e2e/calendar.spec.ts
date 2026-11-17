@@ -141,3 +141,88 @@ test('daily recurring events appear on every visible day from their start', asyn
   await page.getByRole('button', { name: 'Add sample events' }).first().click();
   await expect(page.locator('.ev', { hasText: 'Morning practice' })).toHaveCount(6);
 });
+
+test('editor time fields follow the 12/24 hour setting, not the browser locale', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('c');
+  await expect(page.getByLabel('Start time')).toHaveValue(/^\d\d:\d\d$/); // 24-hour (the locale is en-GB here)
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('radio', { name: '12-hour' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  await expect(page.getByLabel('Start time')).toHaveValue(/^\d{1,2}:\d\d (AM|PM)$/);
+  await page.getByLabel('Title').fill('Twelve hour');
+  await page.getByLabel('Start date').fill('2026-11-19');
+  await page.getByLabel('End date').fill('2026-11-19');
+  await page.getByLabel('Start time').fill('3pm');
+  await page.getByLabel('End time').click();
+  await page.getByRole('option', { name: '4:30 PM' }).click();
+  await expect(page.getByLabel('End time')).toHaveValue('4:30 PM');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.ev', { hasText: 'Twelve hour' })).toContainText('3 PM – 4:30 PM');
+  await page.locator('.ev', { hasText: 'Twelve hour' }).click();
+  await expect(page.getByLabel('Start time')).toHaveValue('3:00 PM');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Edit event' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('radio', { name: '24-hour' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.ev', { hasText: 'Twelve hour' }).click();
+  await expect(page.getByLabel('Start time')).toHaveValue('15:00');
+});
+
+test.describe('import and export', () => {
+  test('exports ICS and a JSON backup, and a fresh browser profile restores from both', async ({ page, browser }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Add sample events' }).first().click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const [ics] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Calendar (.ics)' }).click()]);
+    expect(ics.suggestedFilename()).toMatch(/^jelly-calendar-\d{4}-\d{2}-\d{2}\.ics$/);
+    const icsText = (await import('node:fs')).readFileSync((await ics.path())!, 'utf8');
+    expect(icsText).toContain('BEGIN:VCALENDAR');
+    expect(icsText).toContain('SUMMARY:Morning practice');
+    expect(icsText).toContain('RRULE:FREQ=DAILY');
+    const [bak] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Backup (.json)' }).click()]);
+    const bakPath = (await bak.path())!;
+
+    const fresh = await browser.newContext({ timezoneId: 'America/Toronto', locale: 'en-GB', viewport: { width: 1440, height: 900 }, baseURL: 'http://127.0.0.1:4183' });
+    const p2 = await fresh.newPage();
+    await p2.clock.setFixedTime(NOW);
+    await p2.goto('/');
+    await expect(p2.getByText('Nothing here yet')).toBeVisible();
+    await p2.getByRole('button', { name: 'Settings' }).click();
+    await p2.getByLabel('Import file').setInputFiles({ name: 'export.ics', mimeType: 'text/calendar', buffer: Buffer.from(icsText) });
+    await expect(p2.getByRole('status').filter({ hasText: 'Imported' })).toContainText('Imported 9 events');
+    await p2.keyboard.press('Escape');
+    await p2.locator('.tg').evaluate((el) => { el.scrollTop = 5 * 52; });
+    await expect(p2.locator('.ev', { hasText: 'Morning practice' })).toHaveCount(6);
+    await expect(p2.locator('.tg-ad-cell .chip', { hasText: 'Trip' })).toHaveCount(1);
+    // the same file again replaces, it does not duplicate
+    await p2.getByRole('button', { name: 'Settings' }).click();
+    await p2.getByLabel('Import file').setInputFiles({ name: 'export.ics', mimeType: 'text/calendar', buffer: Buffer.from(icsText) });
+    await expect(p2.getByRole('status').filter({ hasText: 'Imported' })).toContainText('9 replaced');
+    await p2.keyboard.press('Escape');
+    await expect(p2.locator('.ev', { hasText: 'Morning practice' })).toHaveCount(6);
+    // a foreign file with problems reports them
+    await p2.getByRole('button', { name: 'Settings' }).click();
+    const foreign = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:q@x', 'DTSTART:20261119T150000Z', 'DTEND:20261119T160000Z', 'SUMMARY:From elsewhere', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:r@x', 'DTSTART:20261119T150000Z', 'DTEND:20261119T140000Z', 'SUMMARY:Broken', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    await p2.getByLabel('Import file').setInputFiles({ name: 'other.ics', mimeType: 'text/calendar', buffer: Buffer.from(foreign) });
+    await expect(p2.getByRole('status').filter({ hasText: 'Imported 1 event' })).toContainText('Broken');
+    await fresh.close();
+
+    const fresh2 = await browser.newContext({ timezoneId: 'America/Toronto', locale: 'en-GB', viewport: { width: 1440, height: 900 }, baseURL: 'http://127.0.0.1:4183' });
+    const p3 = await fresh2.newPage();
+    await p3.clock.setFixedTime(NOW);
+    await p3.goto('/');
+    await p3.getByRole('button', { name: 'Settings' }).click();
+    await p3.getByLabel('Import file').setInputFiles(bakPath);
+    await expect(p3.getByRole('status').filter({ hasText: 'Imported' })).toContainText('flexible tasks');
+    await p3.keyboard.press('Escape');
+    await expect(p3.locator('.jelly', { hasText: 'Write proposal' })).toBeVisible();
+    await p3.getByRole('button', { name: 'Settings' }).click();
+    await p3.getByLabel('Import file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"nope"}') });
+    await expect(p3.getByRole('status').filter({ hasText: 'not a Jelly Calendar backup' })).toBeVisible();
+    await fresh2.close();
+  });
+});
