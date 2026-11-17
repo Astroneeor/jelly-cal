@@ -14,7 +14,7 @@ npm run dev                      # http://127.0.0.1:5183
 VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com npm run dev   # with Google (localhost origin)
 ```
 
-Tests: `npm run typecheck`, `npm test` (Vitest), `npx playwright test` (Chromium: desktop, phone, and a mock-Google build). Screenshots: `node scripts/capture-calendar.mjs <url> <outDir>`.
+Tests: `npm run typecheck`, `npm test` (Vitest), `npx playwright test` (Chromium: desktop, phone, and a mock-Google build). Screenshots: `node scripts/capture-calendar.mjs <url> <outDir>`. Container check: `node scripts/container-smoke.mjs` (builds and runs the Dockerfile twice).
 
 The sections below describe the original one-day planner whose solver and stores are still in the repo (`src/domain`, `src/state`, `src/adapters`, `src/ui/useDay.ts`); its UI was replaced by the calendar in `src/cal`.
 
@@ -52,7 +52,7 @@ npm run typecheck
 npm test                    # Vitest: solver properties and cases, time/DST, ICS, JSON, store, sync, planner
 npx playwright test         # Chromium e2e: desktop, phone and sync-outage builds (ports 4183/4184)
 npm run test:rls            # migration + two-user RLS + rollback on a throwaway local postgres:16-alpine
-node scripts/container-smoke.mjs   # Docker image: health, headers, CSP, nonroot, browser journey
+node scripts/container-smoke.mjs   # Docker images: health, headers, CSP, nonroot, browser journey
 bash scripts/compose-smoke.sh      # compose.yaml on loopback
 node scripts/scan-secrets.mjs      # secrets / env files / private state in git-visible files
 ```

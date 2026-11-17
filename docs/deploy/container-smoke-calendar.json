@@ -1,0 +1,488 @@
+{
+  "started": "2026-11-17T13:28:37.320Z",
+  "variants": [
+    {
+      "name": "local",
+      "args": [],
+      "checks": [
+        {
+          "scope": "local",
+          "name": "docker build succeeds",
+          "ok": true,
+          "detail": "14s"
+        },
+        {
+          "scope": "local",
+          "name": "image declares a nonroot USER",
+          "ok": true,
+          "detail": "10001:10001"
+        },
+        {
+          "scope": "local",
+          "name": "image has a HEALTHCHECK",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "no secret-looking env baked into the image",
+          "ok": true,
+          "detail": "PATH,CADDY_VERSION,XDG_CONFIG_HOME,XDG_DATA_HOME,JELLY_CSP_CONNECT"
+        },
+        {
+          "scope": "local",
+          "name": "Docker HEALTHCHECK reports healthy (read-only fs, caps dropped)",
+          "ok": true,
+          "detail": "healthy"
+        },
+        {
+          "scope": "local",
+          "name": "process runs as a nonroot uid",
+          "ok": true,
+          "detail": "uid 10001"
+        },
+        {
+          "scope": "local",
+          "name": "no host ports published by the smoke run",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "/healthz 200 \"ok\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "local",
+          "name": "/readyz 200 \"ready\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "local",
+          "name": "/ serves the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "local",
+          "name": "CSP is exactly the calendar policy (self + Google sign-in hosts, no inline or eval, no framing)",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-"
+        },
+        {
+          "scope": "local",
+          "name": "CSP has no unsafe-inline / unsafe-eval / wildcard",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'  https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object"
+        },
+        {
+          "scope": "local",
+          "name": "nosniff, no-referrer, DENY framing, COOP same-origin-allow-popups (Google sign-in popup)",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "no Server banner",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "app shell is not cached long-term",
+          "ok": true,
+          "detail": "no-cache"
+        },
+        {
+          "scope": "local",
+          "name": "unknown path falls back to the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "local",
+          "name": "hashed assets cached immutable",
+          "ok": true,
+          "detail": "public, max-age=31536000, immutable"
+        },
+        {
+          "scope": "local",
+          "name": "no secret patterns in any of 7 served files",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "no source maps, env files or package manifests served",
+          "ok": true,
+          "detail": "/srv/specimen.html,/srv/index.html,/srv/assets/specimen-Bjglp4kw.css,/srv/assets/main-BpRGTZFM.js,/srv/assets/specimen-BD-65S1V.js,/srv/assets/main-BMDGI_XR.css,/srv/assets/jsx-runtime-esgIFpYn.js"
+        },
+        {
+          "scope": "local",
+          "name": "local bundle carries no Google client id",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: week view shows 7 days and the current-time line",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: local build says Google sync is not set up",
+          "ok": true,
+          "detail": "Connect Google CalendarGoogle sync is not set up in this build. Everything else works: events are st"
+        },
+        {
+          "scope": "local",
+          "name": "browser: a created event survives reload (IndexedDB in the served origin)",
+          "ok": true,
+          "detail": "Smoke event15:00 – 16:30"
+        },
+        {
+          "scope": "local",
+          "name": "browser: deleting a repeating event asks This / This and following / All events",
+          "ok": true,
+          "detail": "Delete recurring eventThis eventThis and following eventsAll eventsCancelDelete"
+        },
+        {
+          "scope": "local",
+          "name": "browser: month view lists events as chips",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: editor times follow the 12-hour setting",
+          "ok": true,
+          "detail": "10:45 AM"
+        },
+        {
+          "scope": "local",
+          "name": "browser: ICS export downloads under the CSP and contains the event and its repeat rule",
+          "ok": true,
+          "detail": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Jelly Calendar//EN\r\nCALSCALE:GREGORIAN\r\n"
+        },
+        {
+          "scope": "local",
+          "name": "browser: re-importing the export replaces events instead of duplicating",
+          "ok": true,
+          "detail": "Imported 10 events (10 replaced)."
+        },
+        {
+          "scope": "local",
+          "name": "browser: local build never contacts Google",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: zero CSP violations (desktop)",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "phone: day view, no horizontal scroll",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "phone: the sidebar drawer opens",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "phone: the editor is a full-width bottom sheet",
+          "ok": true,
+          "detail": "{\"x\":0,\"y\":386.81988525390625,\"width\":390,\"height\":462.78125}"
+        },
+        {
+          "scope": "local",
+          "name": "phone: zero CSP violations",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: zero page errors / console errors",
+          "ok": true
+        },
+        {
+          "scope": "local",
+          "name": "browser: no third-party requests other than the Google sign-in script",
+          "ok": true
+        }
+      ],
+      "image": {
+        "id": "sha256:7d3f2cf270f3d80ede5d415e7f77ccd6ce0224d8eef7a0b3e60ace9d0bd429cc",
+        "sizeMB": 66,
+        "user": "10001:10001"
+      },
+      "servedFiles": 7,
+      "containerLogTail": "2026/11/17 13:28:53.782\t\u001b[33mWARN\u001b[0m\tadmin\tadmin endpoint disabled\n2026/11/17 13:28:53.797\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/2 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n2026/11/17 13:28:53.797\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/3 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n"
+    },
+    {
+      "name": "google",
+      "args": [
+        "VITE_GOOGLE_CLIENT_ID"
+      ],
+      "checks": [
+        {
+          "scope": "google",
+          "name": "docker build succeeds",
+          "ok": true,
+          "detail": "7s"
+        },
+        {
+          "scope": "google",
+          "name": "image declares a nonroot USER",
+          "ok": true,
+          "detail": "10001:10001"
+        },
+        {
+          "scope": "google",
+          "name": "image has a HEALTHCHECK",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "no secret-looking env baked into the image",
+          "ok": true,
+          "detail": "PATH,CADDY_VERSION,XDG_CONFIG_HOME,XDG_DATA_HOME,JELLY_CSP_CONNECT"
+        },
+        {
+          "scope": "google",
+          "name": "Docker HEALTHCHECK reports healthy (read-only fs, caps dropped)",
+          "ok": true,
+          "detail": "healthy"
+        },
+        {
+          "scope": "google",
+          "name": "process runs as a nonroot uid",
+          "ok": true,
+          "detail": "uid 10001"
+        },
+        {
+          "scope": "google",
+          "name": "no host ports published by the smoke run",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "/healthz 200 \"ok\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "google",
+          "name": "/readyz 200 \"ready\"",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "google",
+          "name": "/ serves the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "google",
+          "name": "CSP is exactly the calendar policy (self + Google sign-in hosts, no inline or eval, no framing)",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-"
+        },
+        {
+          "scope": "google",
+          "name": "CSP has no unsafe-inline / unsafe-eval / wildcard",
+          "ok": true,
+          "detail": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'  https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object"
+        },
+        {
+          "scope": "google",
+          "name": "nosniff, no-referrer, DENY framing, COOP same-origin-allow-popups (Google sign-in popup)",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "no Server banner",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "app shell is not cached long-term",
+          "ok": true,
+          "detail": "no-cache"
+        },
+        {
+          "scope": "google",
+          "name": "unknown path falls back to the app shell",
+          "ok": true,
+          "detail": "200"
+        },
+        {
+          "scope": "google",
+          "name": "hashed assets cached immutable",
+          "ok": true,
+          "detail": "public, max-age=31536000, immutable"
+        },
+        {
+          "scope": "google",
+          "name": "no secret patterns in any of 7 served files",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "no source maps, env files or package manifests served",
+          "ok": true,
+          "detail": "/srv/specimen.html,/srv/index.html,/srv/assets/specimen-Bjglp4kw.css,/srv/assets/specimen-BD-65S1V.js,/srv/assets/main-BMDGI_XR.css,/srv/assets/main-BHUPaPQD.js,/srv/assets/jsx-runtime-esgIFpYn.js"
+        },
+        {
+          "scope": "google",
+          "name": "the public Google client id IS in the google bundle (expected: it is public)",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: week view shows 7 days and the current-time line",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: google build offers Connect Google Calendar",
+          "ok": true,
+          "detail": "Google CalendarSign in to see and edit your Google calendars next to your local ones. Google blocks "
+        },
+        {
+          "scope": "google",
+          "name": "browser: a created event survives reload (IndexedDB in the served origin)",
+          "ok": true,
+          "detail": "Smoke event15:00 – 16:30"
+        },
+        {
+          "scope": "google",
+          "name": "browser: deleting a repeating event asks This / This and following / All events",
+          "ok": true,
+          "detail": "Delete recurring eventThis eventThis and following eventsAll eventsCancelDelete"
+        },
+        {
+          "scope": "google",
+          "name": "browser: month view lists events as chips",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: editor times follow the 12-hour setting",
+          "ok": true,
+          "detail": "10:45 AM"
+        },
+        {
+          "scope": "google",
+          "name": "browser: ICS export downloads under the CSP and contains the event and its repeat rule",
+          "ok": true,
+          "detail": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Jelly Calendar//EN\r\nCALSCALE:GREGORIAN\r\n"
+        },
+        {
+          "scope": "google",
+          "name": "browser: re-importing the export replaces events instead of duplicating",
+          "ok": true,
+          "detail": "Imported 10 events (10 replaced)."
+        },
+        {
+          "scope": "google",
+          "name": "browser: connecting asks for the Google sign-in script, which the CSP allows",
+          "ok": true,
+          "detail": "1 attempts"
+        },
+        {
+          "scope": "google",
+          "name": "browser: the app stays usable when Google is unreachable",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: zero CSP violations (desktop)",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "phone: day view, no horizontal scroll",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "phone: the sidebar drawer opens",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "phone: the editor is a full-width bottom sheet",
+          "ok": true,
+          "detail": "{\"x\":0,\"y\":390.66729736328125,\"width\":390,\"height\":462.78125}"
+        },
+        {
+          "scope": "google",
+          "name": "phone: zero CSP violations",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: zero page errors / console errors",
+          "ok": true
+        },
+        {
+          "scope": "google",
+          "name": "browser: no third-party requests other than the Google sign-in script",
+          "ok": true
+        }
+      ],
+      "image": {
+        "id": "sha256:08d70bf6bed129102291fbfda4350b01e93c6de5c173874cfe34bc0a5d92efc5",
+        "sizeMB": 66,
+        "user": "10001:10001"
+      },
+      "servedFiles": 7,
+      "containerLogTail": "2026/11/17 13:29:07.539\t\u001b[33mWARN\u001b[0m\tadmin\tadmin endpoint disabled\n2026/11/17 13:29:07.548\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/2 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n2026/11/17 13:29:07.548\t\u001b[33mWARN\u001b[0m\thttp\tHTTP/3 skipped because it requires TLS\t{\"network\": \"tcp\", \"addr\": \":8080\"}\n"
+    }
+  ],
+  "guard": [
+    {
+      "scope": "guard",
+      "name": "local build (nothing set) accepted",
+      "ok": true,
+      "detail": "exit 0: public config: guest-only build (sync off)"
+    },
+    {
+      "scope": "guard",
+      "name": "fixture Google client id accepted",
+      "ok": true,
+      "detail": "exit 0: public config: Google client id present\npublic config: guest-only build (sync off)"
+    },
+    {
+      "scope": "guard",
+      "name": "Google client id with a space refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_GOOGLE_CLIENT_ID must look like 123456-abc.apps.googleusercontent.com (no spaces)"
+    },
+    {
+      "scope": "guard",
+      "name": "Google client id that is not an id refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_GOOGLE_CLIENT_ID must look like 123456-abc.apps.googleusercontent.com (no spaces)"
+    },
+    {
+      "scope": "guard",
+      "name": "service_role JWT refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_ANON_KEY is a JWT with role \"service_role\", not \"anon\""
+    },
+    {
+      "scope": "guard",
+      "name": "URL with path refused (would break CSP)",
+      "ok": true,
+      "detail": "exit 1: public config refused: VITE_SUPABASE_URL must be a bare origin like https://<project>.supabase.co (no trailing slash, path, query, spaces or quotes)"
+    },
+    {
+      "scope": "guard",
+      "name": "only one of the pair refused",
+      "ok": true,
+      "detail": "exit 1: public config refused: set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or neither"
+    }
+  ],
+  "failures": [],
+  "finished": "2026-11-17T13:29:14.531Z",
+  "passed": true
+}
