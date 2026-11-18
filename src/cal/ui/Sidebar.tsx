@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { durationLabel, shortDate } from '../dates';
 import { googleConfigured } from '../google';
-import { parseJellyInput } from '../jelly';
+import { parseJellyInput, windowLabel, windowOf } from '../jelly';
 import type { CalApi } from '../useCalendar';
-import { GoogleG, IconAlert, IconCheck, IconChevD, IconGear, IconJelly, IconOffline, IconRefresh } from './icons';
+import { GoogleG, IconAlert, IconCheck, IconChevD, IconGear, IconJelly, IconOffline, IconPushpin, IconRefresh } from './icons';
 import { MiniMonth } from './MiniMonth';
 
 function CalendarList({ api }: { api: CalApi }) {
@@ -18,6 +18,7 @@ function CalendarList({ api }: { api: CalApi }) {
         <span className="cal-box" aria-hidden="true"><IconCheck /></span>
         <span className="cal-name">{c.name}</span>
         {c.readOnly && <span className="cal-tag">read-only</span>}
+        <input type="color" className="cal-color" value={c.color} onChange={(e) => api.setPrefs({ calendarColors: { ...api.prefs.calendarColors, [c.id]: e.target.value } })} aria-label={`Colour of ${c.name}`} title="Calendar colour" />
       </label>
     </li>
   );
@@ -30,7 +31,7 @@ function CalendarList({ api }: { api: CalApi }) {
   );
 }
 
-function JellyPanel({ api }: { api: CalApi }) {
+function JellyPanel({ api, onJelly }: { api: CalApi; onJelly: (id: string, rect: DOMRect) => void }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(true);
   const day = api.date;
@@ -41,7 +42,7 @@ function JellyPanel({ api }: { api: CalApi }) {
   const add = () => {
     const p = parseJellyInput(text);
     if (!p) return;
-    api.addJelly(p.title, p.targetMin, day);
+    api.addJelly(p.title, p.durationMin, day);
     setText('');
   };
   return (
@@ -52,7 +53,7 @@ function JellyPanel({ api }: { api: CalApi }) {
       </button>
       {open && (
         <>
-          {tasks.length === 0 && <p className="side-help">Flexible work that settles into free gaps and stretches or squeezes as events move.</p>}
+          {tasks.length === 0 && <p className="side-help">Blocks of a fixed length that settle into the first free gap of the day. Drag one onto the grid to pin it.</p>}
           <form className="jl-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Write report 90m" aria-label="Add jelly task" />
           </form>
@@ -63,12 +64,13 @@ function JellyPanel({ api }: { api: CalApi }) {
               return (
                 <li key={t.id} className={t.done ? 'is-done' : ''}>
                   <button className="jl-check" onClick={() => api.updateJelly({ ...t, done: !t.done })} aria-label={t.done ? 'Mark not done' : 'Mark done'} aria-pressed={t.done}>{t.done && <IconCheck />}</button>
-                  <span className="jl-main">
-                    <b>{t.title}</b>
+                  <button className="jl-main" onClick={(e) => onJelly(t.id, e.currentTarget.getBoundingClientRect())} title="Edit length, window and pin">
+                    <b>{t.title}{t.pinMin !== undefined && <span className="jl-pin" aria-label="Pinned"><IconPushpin /></span>}</b>
                     <small>
-                      {t.done ? 'Done' : u ? <span className="warn">{u.reason}</span> : b ? `${durationLabel(Math.round((b.endMs - b.startMs) / 60000))} placed` : !api.prefs.jelly ? 'Layer is off' : api.view === 'day' || api.view === 'week' ? 'Not placed' : 'Placed in day and week'} · {durationLabel(t.minMin)}–{durationLabel(t.maxMin)}
+                      {durationLabel(t.durationMin)} · {t.done ? 'Done' : u ? <span className="warn">Unscheduled: {u.reason}</span> : b ? `${b.bumped ? 'slid to ' : b.pinned ? 'pinned ' : ''}${new Date(b.startMs).toLocaleTimeString([], { timeZone: api.zone, hour: '2-digit', minute: '2-digit', hour12: api.prefs.hour12 })}` : !api.prefs.jelly ? 'Layer is off' : api.view === 'day' || api.view === 'week' ? 'Not placed' : 'Placed in day and week'}
+                      {t.window ? ` · ${windowLabel(windowOf(t), api.prefs.workStart, api.prefs.workEnd)}` : ''}
                     </small>
-                  </span>
+                  </button>
                 </li>
               );
             })}
@@ -144,13 +146,13 @@ export function GoogleCard({ api }: { api: CalApi }) {
   );
 }
 
-export function Sidebar({ api, onSettings }: { api: CalApi; onSettings: () => void }) {
+export function Sidebar({ api, onSettings, onJelly }: { api: CalApi; onSettings: () => void; onJelly: (id: string, rect: DOMRect) => void }) {
   return (
     <aside className="side" aria-label="Sidebar">
       <MiniMonth date={api.date} today={api.today} weekStart={api.prefs.weekStart} view={api.view} onPick={(d) => api.setDate(d)} />
       <div className="side-scroll">
         <CalendarList api={api} />
-        <JellyPanel api={api} />
+        <JellyPanel api={api} onJelly={onJelly} />
       </div>
       <div className="side-foot">
         <GoogleCard api={api} />

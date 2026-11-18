@@ -1,5 +1,6 @@
 /** Persistence for local calendars, events, jelly tasks and preferences. IndexedDB, with localStorage then memory as fallbacks. */
 import { openDB, type IDBPDatabase } from 'idb';
+import { normalizeJelly } from './jelly';
 import { LOCAL_CALENDARS, type CalEvent, type CalendarInfo, type JellyTask, type Prefs } from './model';
 
 export interface Persisted {
@@ -30,7 +31,7 @@ export async function openIdbStorage(dbName = 'jelly-calendar'): Promise<CalStor
       return {
         events: (out.events as CalEvent[] | undefined) ?? base.events,
         calendars: (out.calendars as CalendarInfo[] | undefined) ?? base.calendars,
-        jelly: (out.jelly as JellyTask[] | undefined) ?? base.jelly,
+        jelly: out.jelly === undefined ? base.jelly : normalizeJelly(out.jelly),
         prefs: (out.prefs as Prefs | undefined) ?? null,
       };
     },
@@ -55,7 +56,7 @@ function openLocalStorage(): CalStorage | null {
     load() {
       const base = emptyPersisted();
       const get = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(key(k)); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
-      return Promise.resolve({ events: get('events', base.events), calendars: get('calendars', base.calendars), jelly: get('jelly', base.jelly), prefs: get<Prefs | null>('prefs', null) });
+      return Promise.resolve({ events: get('events', base.events), calendars: get('calendars', base.calendars), jelly: normalizeJelly(get<unknown>('jelly', base.jelly)), prefs: get<Prefs | null>('prefs', null) });
     },
     save(k, v) { try { localStorage.setItem(key(k), JSON.stringify(v)); } catch { /* quota: nothing more to do */ } return Promise.resolve(); },
   };

@@ -5,6 +5,7 @@
 import { escapeText, fnv1a, fold, parseProp, unescapeText, unfold, type Prop } from '../adapters/calendar-ics';
 import { addDays, diffDays, localDateOf, minToHhmm, wallMinutes } from './dates';
 import { isValidZone, wallToInstant } from '../time/zone';
+import { normalizeJelly } from './jelly';
 import type { CalEvent, CalendarInfo, JellyTask, Prefs, RecurrenceRule } from './model';
 import { formatRRule, parseRRule } from './recurrence';
 
@@ -283,6 +284,6 @@ export function importBackup(text: string): { ok: true; data: Omit<Backup, 'pref
   const events = (d.events as unknown[]).filter(validEvent);
   if (events.length !== d.events.length) issues.push(`${d.events.length - events.length} events were not valid and were skipped.`);
   const calendars = (Array.isArray(d.calendars) ? d.calendars : []).filter((c): c is CalendarInfo => !!c && typeof c === 'object' && str((c as CalendarInfo).id, 200) && str((c as CalendarInfo).name, 100) && /^#[0-9a-fA-F]{6}$/.test((c as CalendarInfo).color) && (c as CalendarInfo).source === 'local');
-  const jelly = (Array.isArray(d.jelly) ? d.jelly : []).filter((t): t is JellyTask => !!t && typeof t === 'object' && str((t as JellyTask).id, 200) && str((t as JellyTask).title, 200) && isDate((t as JellyTask).date) && [(t as JellyTask).targetMin, (t as JellyTask).minMin, (t as JellyTask).maxMin].every((n) => typeof n === 'number' && n > 0 && n <= 1440) && typeof (t as JellyTask).done === 'boolean');
+  const jelly = normalizeJelly(d.jelly).filter((t) => str(t.id, 200) && str(t.title, 200) && isDate(t.date));
   return { ok: true, data: { events, calendars, jelly }, issues };
 }

@@ -6,6 +6,9 @@ import { draftFromOccurrence, draftFromRange, snap, type MoveTarget } from '../e
 import { clip, layoutColumns } from '../layout';
 import type { Occurrence } from '../model';
 import type { CalApi } from '../useCalendar';
+import { IconPushpin } from './icons';
+import type { JellyDnd } from './jellyDrag';
+import { gutterLabel, offsetLabel, rangeInZones, zoneCity, zoneShort } from '../zones';
 
 export const HOUR_H = 52;
 const PPM = HOUR_H / 60;
@@ -25,7 +28,7 @@ const sameTarget = (o: Occurrence, t: MoveTarget): boolean => (t.allDay ? o.allD
 const blockTouch = (e: Event) => { if (e.cancelable) e.preventDefault(); };
 const hours = Array.from({ length: 23 }, (_, i) => i + 1);
 
-export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id: string, rect: DOMRect) => void }) {
+export function TimeGrid({ api, dnd, onJellyClick }: { api: CalApi; dnd: JellyDnd; onJellyClick: (id: string, rect: DOMRect) => void }) {
   const { dates, zone, prefs, nowMs, today, occurrences, jellyByDate, calById, jelly } = api;
   const n = dates.length;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -221,12 +224,16 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
 
   const adRows = Math.max(1, ...dates.map((d) => allDay.filter((o) => o.startDate <= d && d < o.endDate).length));
   const nowMin = wallMinutes(nowMs, zone);
-  const zoneShort = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(new Date(nowMs)).find((p) => p.type === 'timeZoneName')?.value ?? zone;
+  const extras = prefs.extraZones.filter((z) => z !== zone);
+  const zoneAnchor = dates.includes(today) ? today : dates[0]!;
+  const zoneCols = [...extras, zone];
 
   return (
-    <div className="tg" ref={scrollRef} style={{ '--n': n } as CSSProperties} data-testid="timegrid">
+    <div ref={scrollRef} className={`tg${extras.length ? ' tg--z' : ''}`} style={{ '--n': n, '--z': zoneCols.length } as CSSProperties} data-testid="timegrid">
       <div className="tg-head" ref={headRef}>
-        <div className="tg-corner" title={zone}>{zoneShort}</div>
+        <div className="tg-corners">
+          {zoneCols.map((z) => <div key={z} className="tg-corner" title={`${z} (${offsetLabel(z, nowMs)})`} data-zone={z}><b>{zoneShort(z, nowMs)}</b>{extras.length > 0 && <i>{zoneCity(z)}</i>}</div>)}
+        </div>
         {dates.map((d) => (
           <button key={d} className={`tg-dayhead${d === today ? ' is-today' : ''}`} onClick={() => { api.setDate(d); if (n > 1) api.setPrefs({ view: 'day' }); }} aria-label={`Open ${d}`}>
             <span className="tg-dow">{weekdayShort(d)}</span>
@@ -261,8 +268,15 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
       </div>
 
       <div className="tg-body" style={{ height: 24 * HOUR_H }}>
-        <div className="tg-gutter" aria-hidden="true">
-          {hours.map((h) => <span key={h} className="tg-hour" style={{ top: h * HOUR_H }}>{minLabel(h * 60, prefs.hour12)}</span>)}
+        <div className="tg-gutters" aria-hidden="true">
+          {zoneCols.map((z) => (
+            <div key={z} className="tg-gutter" data-zone={z}>
+              {hours.map((h) => {
+                const l = z === zone ? { text: minLabel(h * 60, prefs.hour12), dayShift: 0 } : gutterLabel(zoneAnchor, h * 60, zone, z, prefs.hour12);
+                return <span key={h} className="tg-hour" style={{ top: h * HOUR_H }}>{l.text}{l.dayShift !== 0 && <sup>{l.dayShift > 0 ? '+1' : '-1'}</sup>}</span>;
+              })}
+            </div>
+          ))}
         </div>
         <div className="tg-cols" ref={colsRef}>
           {perDay.map(({ date, segs, placed }, idx) => {
@@ -274,18 +288,26 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
                   const t = jelly.find((x) => x.id === b.taskId);
                   if (!c || !t) return null;
                   const h = (c.endMin - c.startMin) * PPM;
+                  const len = c.endMin - c.startMin;
+                  const open = (el: HTMLElement) => onJellyClick(b.taskId, el.getBoundingClientRect());
                   return (
                     <button
                       key={b.taskId}
-                      className={`jelly${h < 40 ? ' jelly--compact' : ''}`}
+                      data-testid="jelly-block"
+                      data-task={b.taskId}
+                      className={`jelly${h < 40 ? ' jelly--compact' : ''}${b.pinned ? ' jelly--pinned' : ''}${b.bumped ? ' jelly--bumped' : ''}${dnd.dragId === b.taskId ? ' is-dragging' : ''}`}
                       style={{ top: c.startMin * PPM, height: h }}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => onJellyClick(b.taskId, e.currentTarget.getBoundingClientRect())}
-                      title={`${t.title}: ${durationLabel(c.endMin - c.startMin)} (can be ${durationLabel(t.minMin)} to ${durationLabel(t.maxMin)})`}
+                      onPointerDown={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        const el = e.currentTarget;
+                        dnd.begin(e, { id: t.id, title: t.title, durationMin: t.durationMin, offsetMin: Math.max(0, (e.clientY - r.top) / PPM), onClick: () => open(el) });
+                      }}
+                      onClick={(e) => { if (e.detail === 0) open(e.currentTarget); }}
+                      title={`${t.title}: ${durationLabel(len)}${b.bumped ? ' (pinned spot was taken, slid to a free gap)' : b.pinned ? ' (pinned: drag to move, open to unpin)' : ' (placed automatically: drag to pin it somewhere)'}`}
                     >
                       <span className="jelly-title">{t.title}</span>
-                      <span className="jelly-meta">{durationLabel(c.endMin - c.startMin)}{b.atMax ? ' · max' : b.atMin ? ' · min' : ''}</span>
-                      <span className="jelly-gauge" aria-hidden="true"><i style={{ width: `${Math.min(100, ((c.endMin - c.startMin - t.minMin) / Math.max(1, t.maxMin - t.minMin)) * 100)}%` }} /></span>
+                      <span className="jelly-meta">{durationLabel(len)}</span>
+                      {b.pinned && <span className="jelly-pin" aria-label="Pinned"><IconPushpin /></span>}
                     </button>
                   );
                 })}
@@ -307,6 +329,7 @@ export function TimeGrid({ api, onJellyClick }: { api: CalApi; onJellyClick: (id
                         role="button"
                         tabIndex={0}
                         aria-label={`${o.event.title}, ${timeLabel(s.startMs, zone, prefs.hour12)} to ${timeLabel(s.endMs, zone, prefs.hour12)}`}
+                        {...(extras.length ? { title: `${o.event.title}\n${rangeInZones(s.startMs, s.endMs, zoneCols, prefs.hour12)}` } : {})}
                         onPointerDown={(e) => press(e, { kind: 'move', occ: o, seg: s, el: e.currentTarget, idx })}
                         onKeyDown={(e) => { if (e.key === 'Enter') { const r = e.currentTarget.getBoundingClientRect(); api.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } }}
                       >

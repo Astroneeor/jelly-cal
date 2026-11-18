@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { exportBackup, exportIcs, importBackup, importIcs, MAX_IMPORT_BYTES } from '../io';
 import type { Scope } from '../series';
 import type { CalApi } from '../useCalendar';
-import { IconX } from './icons';
+import { IconChevD, IconX } from './icons';
+import { listZones, offsetLabel, searchZones, zoneCity } from '../zones';
 import { TimeInput } from './TimeInput';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -26,7 +27,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 
 const SHORTCUTS: readonly (readonly [string, string])[] = [
   ['T', 'Go to today'], ['D / W / M / A', 'Day, week, month, agenda'], ['← → or J K', 'Previous / next'], ['C', 'New event'],
-  ['G', 'Toggle jelly layer'], ['[', 'Toggle sidebar'], ['Delete', 'Delete selected event'], ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Enter', 'Save in editor'], ['Esc', 'Close or cancel'], ['?', 'This list'],
+  ['G', 'Toggle jelly layer'], ['Drag', 'Pin a jelly block'], ['[', 'Toggle sidebar'], ['Delete / Backspace', 'Delete the open or selected event'], ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Enter', 'Save in editor'], ['Esc', 'Close or cancel'], ['?', 'This list'],
 ];
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
@@ -106,9 +107,44 @@ function DataSection({ api }: { api: CalApi }) {
   );
 }
 
+/** Extra time zones: searchable add, reorder and remove. They show as extra hour gutters in day and week view. */
+function ZonesSetting({ api }: { api: CalApi }) {
+  const [q, setQ] = useState('');
+  const all = useMemo(() => listZones(), []);
+  const extras = api.prefs.extraZones;
+  const results = q.trim() ? searchZones(q, all, [...extras, api.zone], 8) : [];
+  const set = (z: readonly string[]) => api.setPrefs({ extraZones: z });
+  const move = (i: number, d: -1 | 1) => { const n = [...extras]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j]!, n[i]!]; set(n); };
+  const now = api.nowMs;
+  return (
+    <div className="set-zones" aria-label="Extra time zones">
+      <span className="set-zones-h">Extra time zones <small>Shown beside the hours in day and week view. Your own zone ({zoneCity(api.zone)}) stays the main one.</small></span>
+      <ul className="zl">
+        {extras.map((z, i) => (
+          <li key={z} data-zone={z}>
+            <span className="zl-name"><b>{zoneCity(z)}</b><small>{z} · {offsetLabel(z, now)}</small></span>
+            <button type="button" className="icon-btn icon-btn--sm zl-up" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${zoneCity(z)} earlier`}><IconChevD /></button>
+            <button type="button" className="icon-btn icon-btn--sm zl-down" onClick={() => move(i, 1)} disabled={i === extras.length - 1} aria-label={`Move ${zoneCity(z)} later`}><IconChevD /></button>
+            <button type="button" className="icon-btn icon-btn--sm" onClick={() => set(extras.filter((x) => x !== z))} aria-label={`Remove ${zoneCity(z)}`}><IconX /></button>
+          </li>
+        ))}
+      </ul>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add a zone: London, Tokyo, America/Denver" aria-label="Search time zones" />
+      {results.length > 0 && (
+        <ul className="zl zl--results" role="listbox" aria-label="Matching time zones">
+          {results.map((z) => (
+            <li key={z}><button type="button" role="option" aria-selected="false" onClick={() => { set([...extras, z]); setQ(''); }}><b>{zoneCity(z)}</b><small>{z} · {offsetLabel(z, now)}</small></button></li>
+          ))}
+        </ul>
+      )}
+      {q.trim() && results.length === 0 && <small className="zl-none">No zone matches "{q}".</small>}
+    </div>
+  );
+}
+
 export function Settings({ api, onClose }: { api: CalApi; onClose: () => void }) {
   const p = api.prefs;
-  const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return [p.zone]; } })();
+  const zones = listZones();
   const zoneList = zones.includes(p.zone) ? zones : [p.zone, ...zones];
   const seg = <T extends string | number | boolean>(value: T, opts: readonly [T, string][], on: (v: T) => void, label: string) => (
     <div className="seg" role="radiogroup" aria-label={label}>{opts.map(([v, l]) => <button key={String(v)} role="radio" aria-checked={v === value} className={v === value ? 'is-on' : ''} onClick={() => on(v)}>{l}</button>)}</div>
@@ -122,6 +158,7 @@ export function Settings({ api, onClose }: { api: CalApi; onClose: () => void })
         <label><span>Time zone</span>
           <select value={p.zone} onChange={(e) => api.setPrefs({ zone: e.target.value })}>{zoneList.map((z) => <option key={z}>{z}</option>)}</select>
         </label>
+        <ZonesSetting api={api} />
         <div className="set-row"><span>Jelly window</span>
           <span className="set-pair"><TimeInput value={p.workStart} hour12={p.hour12} onChange={(v) => api.setPrefs({ workStart: v })} label="Jelly window start" up /> to <TimeInput value={p.workEnd} hour12={p.hour12} onChange={(v) => api.setPrefs({ workEnd: v })} label="Jelly window end" up /></span>
         </div>

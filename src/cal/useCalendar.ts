@@ -5,8 +5,8 @@ import { buildEvent, draftFromOccurrence, type Draft, type MoveTarget } from './
 import { createGoogle, type GoogleWiring } from './google';
 import { GoogleApiError } from './google/types';
 import { gcalCalendarId } from './google/mapping';
-import { jellyBounds, solveJellyDay, type JellyDay } from './jelly';
-import { LOCAL_CALENDARS, type CalEvent, type CalendarInfo, type JellyTask, type Occurrence, type Prefs, type View } from './model';
+import { solveJellyDay, type JellyDay } from './jelly';
+import { LOCAL_CALENDARS, type CalEvent, type CalendarInfo, type JellyTask, type JellyWindow, type Occurrence, type Prefs, type View } from './model';
 import { expandAll } from './recurrence';
 import { applyOp, inSeries, planDelete, planEdit, type Scope, type SeriesOp } from './series';
 import { emptyPersisted, openStorage, type CalStorage } from './storage';
@@ -18,7 +18,7 @@ export function defaultPrefs(): Prefs {
   return {
     view: typeof window !== 'undefined' && window.matchMedia('(max-width: 759px)').matches ? 'day' : 'week',
     theme: 'dark', weekStart: 1, hour12: hc === 'h12' || hc === 'h11', zone: browserZone(), sidebar: true, jelly: true,
-    workStart: '08:00', workEnd: '20:00', hiddenCalendars: [], defaultCalendarId: 'local:personal',
+    workStart: '08:00', workEnd: '20:00', hiddenCalendars: [], defaultCalendarId: 'local:personal', extraZones: [], calendarColors: {},
   };
 }
 
@@ -55,6 +55,7 @@ export function useCalendar() {
   const [preview, setPreview] = useState<{ key: string; startMs: number; endMs: number } | null>(null);
   const [scopeAsk, setScopeAsk] = useState<ScopeAsk | null>(null);
   const localRef = useRef<readonly CalEvent[]>([]);
+  const jellyRef = useRef<readonly JellyTask[]>([]);
   const undoStack = useRef<(() => void)[]>([]);
   const toastSeq = useRef(1);
 
@@ -76,6 +77,7 @@ export function useCalendar() {
       localRef.current = p.events;
       setLocalEvents(p.events);
       setLocalCalendars(p.calendars.length ? p.calendars : LOCAL_CALENDARS);
+      jellyRef.current = p.jelly;
       setJelly(p.jelly);
       if (p.prefs) { setPrefsState({ ...defaultPrefs(), ...p.prefs }); setDate(localDateOf(Date.now(), p.prefs.zone || browserZone())); }
       setReady(true);
@@ -104,7 +106,10 @@ export function useCalendar() {
     return r.inverse;
   }, [commitLocal]);
   const commitJelly = useCallback((fn: (l: readonly JellyTask[]) => readonly JellyTask[]) => {
-    setJelly((l) => { const n = fn(l); persist('jelly', n); return n; });
+    const n = fn(jellyRef.current);
+    jellyRef.current = n;
+    setJelly(n);
+    persist('jelly', n);
   }, [persist]);
 
   // clock
@@ -131,7 +136,7 @@ export function useCalendar() {
   const calendars = useMemo<readonly CalendarInfo[]>(() => [
     ...localCalendars,
     ...(gsnap?.calendars ?? []).map((c): CalendarInfo => ({ id: gcalCalendarId(c.id), name: c.name, color: c.color, source: 'google', readOnly: c.accessRole === 'reader' || c.accessRole === 'freeBusyReader', primary: c.primary })),
-  ], [localCalendars, gsnap?.calendars]);
+  ].map((c) => (prefs.calendarColors[c.id] ? { ...c, color: prefs.calendarColors[c.id]! } : c)), [localCalendars, gsnap?.calendars, prefs.calendarColors]);
   const calById = useMemo(() => new Map(calendars.map((c) => [c.id, c])), [calendars]);
   const hidden = useMemo(() => new Set(prefs.hiddenCalendars), [prefs.hiddenCalendars]);
 
@@ -349,17 +354,28 @@ export function useCalendar() {
   }, [askScope, deleteOccurrence]);
 
   // editor
-  const openNew = useCallback((draft: Draft, anchor: EditorState['anchor']) => { setEditor({ mode: 'new', draft, occ: null, anchor }); }, []);
+  const openNew = useCallback((draft: Draft, anchor: EditorState['anchor']) => { setSelected(null); setEditor({ mode: 'new', draft, occ: null, anchor }); }, []);
   const openEdit = useCallback((occ: Occurrence, draft: Draft, anchor: EditorState['anchor']) => { setSelected(occ.event.id); setEditor({ mode: 'edit', draft, occ, anchor }); }, []);
   const closeEditor = useCallback(() => setEditor(null), []);
 
   // jelly tasks
-  const addJelly = useCallback((title: string, targetMin: number, onDate: string) => {
-    const b = jellyBounds(targetMin);
-    commitJelly((l) => [...l, { id: newId(), title, date: onDate, targetMin, ...b, done: false }]);
+  const addJelly = useCallback((title: string, durationMin: number, onDate: string, window?: JellyWindow) => {
+    commitJelly((l) => [...l, { id: newId(), title, date: onDate, durationMin, done: false, ...(window && window.kind !== 'work' ? { window } : {}) }]);
   }, [commitJelly]);
   const updateJelly = useCallback((t: JellyTask) => commitJelly((l) => l.map((x) => (x.id === t.id ? t : x))), [commitJelly]);
-  const removeJelly = useCallback((id: string) => commitJelly((l) => l.filter((x) => x.id !== id)), [commitJelly]);
+  const removeJelly = useCallback((id: string) => {
+    const gone = jellyRef.current.find((x) => x.id === id);
+    commitJelly((l) => l.filter((x) => x.id !== id));
+    if (gone) pushUndo('Jelly block deleted', () => { commitJelly((l) => (l.some((x) => x.id === gone.id) ? l : [...l, gone])); });
+  }, [commitJelly, pushUndo]);
+  /** Dropping a block on the grid pins it at that day and time (wall-clock minutes from midnight). Ctrl/Cmd+Z puts it back. */
+  const pinJelly = useCallback((id: string, onDate: string, startMin: number) => {
+    const before = jellyRef.current.find((x) => x.id === id);
+    if (!before) return;
+    undoStack.current.push(() => commitJelly((l) => l.map((x) => (x.id === id ? before : x))));
+    commitJelly((l) => l.map((x) => (x.id === id ? { ...x, date: onDate, pinMin: Math.max(0, Math.min(1440 - x.durationMin, Math.round(startMin))) } : x)));
+  }, [commitJelly]);
+  const unpinJelly = useCallback((id: string) => commitJelly((l) => l.map((x) => { if (x.id !== id) return x; const { pinMin: _p, ...rest } = x; return rest; })), [commitJelly]);
 
   const loadSample = useCallback(() => {
     const t = localDateOf(Date.now(), zone);
@@ -380,8 +396,9 @@ export function useCalendar() {
     ];
     commitLocal((l) => [...l, ...evs]);
     commitJelly((l) => [...l,
-      { id: newId(), title: 'Write proposal', date: t, targetMin: 90, minMin: 45, maxMin: 150, done: false },
-      { id: newId(), title: 'Read', date: t, targetMin: 45, minMin: 30, maxMin: 90, done: false },
+      { id: newId(), title: 'Write proposal', date: t, durationMin: 90, done: false },
+      { id: newId(), title: 'Read', date: t, durationMin: 45, done: false },
+      { id: newId(), title: 'Evening reading', date: t, durationMin: 30, done: false, window: { kind: 'custom', from: '18:00', to: '22:00' } },
     ]);
   }, [zone, commitLocal, commitJelly]);
 
@@ -395,7 +412,7 @@ export function useCalendar() {
     editor, openNew, openEdit, closeEditor, saveDraft, moveOccurrence, deleteOccurrence, requestDelete, scopeAsk, answerScope,
     selected, setSelected, preview, setPreview,
     toasts, toast, dismissToast, undo, go, toToday,
-    addJelly, updateJelly, removeJelly, loadSample,
+    addJelly, updateJelly, removeJelly, pinJelly, unpinJelly, loadSample,
     putEvent, hasEvents: localEvents.length > 0, localEvents, importLocal,
   };
 }

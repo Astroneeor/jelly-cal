@@ -9,6 +9,8 @@ import { ScopeDialog, Settings, Shortcuts } from './ui/Dialogs';
 import { EventEditor } from './ui/EventEditor';
 import { IconAlert, IconChevL, IconChevR, IconJelly, IconMenu, IconOffline, IconPlus, IconX } from './ui/icons';
 import { JellyEditor } from './ui/JellyEditor';
+import { useJellyDrag } from './ui/jellyDrag';
+import { JellyTray } from './ui/JellyTray';
 import { MonthView } from './ui/MonthView';
 import { Sidebar } from './ui/Sidebar';
 import { TimeGrid } from './ui/TimeGrid';
@@ -73,6 +75,7 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [menu, setMenu] = useState(false);
   const [jellyEdit, setJellyEdit] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const dnd = useJellyDrag(api);
 
   const sidebarOpen = phone ? menu : api.prefs.sidebar;
   const toggleSidebar = () => (phone ? setMenu((m) => !m) : api.setPrefs({ sidebar: !api.prefs.sidebar }));
@@ -83,9 +86,16 @@ export function App() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      // Never act on keys meant for a field: typing, caret movement and Backspace in text all stay with the field.
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); api.undo(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!settings && !help && !api.scopeAsk && (e.key === 'Delete' || e.key === 'Backspace')) {
+        // The open editor's event, else the open jelly block, else the selected event.
+        const occ = api.editor?.mode === 'edit' ? api.editor.occ : api.editor ? null : api.occurrences.find((o) => o.event.id === api.selected) ?? null;
+        if (occ && !occ.event.readOnly) { e.preventDefault(); void api.requestDelete(occ); api.closeEditor(); api.setSelected(null); return; }
+        if (!api.editor && jellyEdit) { e.preventDefault(); api.removeJelly(jellyEdit.id); setJellyEdit(null); return; }
+      }
       if (api.editor || settings || help || jellyEdit || api.scopeAsk) { if (e.key === '?' ) setHelp(true); return; }
       const k = e.key;
       const views: Record<string, View> = { d: 'day', w: 'week', m: 'month', a: 'agenda' };
@@ -101,10 +111,7 @@ export function App() {
       else if (k === 'g') api.setPrefs({ jelly: !api.prefs.jelly });
       else if (k === '[') toggleSidebar();
       else if (k === '?') setHelp(true);
-      else if ((k === 'Delete' || k === 'Backspace') && api.selected) {
-        const occ = api.occurrences.find((o) => o.event.id === api.selected);
-        if (occ) { e.preventDefault(); void api.requestDelete(occ); api.setSelected(null); }
-      } else if (k === 'Escape') api.setSelected(null);
+      else if (k === 'Escape') api.setSelected(null);
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
@@ -117,13 +124,14 @@ export function App() {
 
   return (
     <div className={`app${sidebarOpen ? ' has-side' : ''}${phone ? ' is-phone' : ''}`}>
-      <Sidebar api={api} onSettings={() => { setSettings(true); setMenu(false); }} />
+      <Sidebar api={api} onSettings={() => { setSettings(true); setMenu(false); }} onJelly={(id, rect) => setJellyEdit({ id, rect })} />
       {phone && sidebarOpen && <div className="side-scrim" onPointerDown={() => setMenu(false)} />}
       <main className="main">
         <Toolbar api={api} phone={phone} onMenu={toggleSidebar} />
         <Notices api={api} />
+        <JellyTray api={api} dnd={dnd} onEdit={(id, rect) => setJellyEdit({ id, rect })} />
         <div className="stage">
-          {api.view === 'month' ? <MonthView api={api} /> : api.view === 'agenda' ? <AgendaView api={api} /> : <TimeGrid api={api} onJellyClick={(id, rect) => setJellyEdit({ id, rect })} />}
+          {api.view === 'month' ? <MonthView api={api} /> : api.view === 'agenda' ? <AgendaView api={api} /> : <TimeGrid api={api} dnd={dnd} onJellyClick={(id, rect) => setJellyEdit({ id, rect })} />}
           {!api.hasEvents && !api.gsnap?.events.length && (api.view === 'week' || api.view === 'day') && (
             <div className="empty" aria-hidden={false}>
               <b>Nothing here yet</b>
@@ -135,6 +143,7 @@ export function App() {
       </main>
       {api.editor && <EventEditor key={`${api.editor.occ?.key ?? 'new'}-${api.editor.mode}-${api.editor.draft.startDate}-${api.editor.draft.startTime}`} api={api} />}
       {jellyEdit && !api.editor && <JellyEditor api={api} id={jellyEdit.id} anchor={jellyEdit.rect} onClose={() => setJellyEdit(null)} />}
+      {dnd.ghost}
       {api.scopeAsk && <ScopeDialog key={api.scopeAsk.kind} api={api} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {settings && <Settings api={api} onClose={() => setSettings(false)} />}

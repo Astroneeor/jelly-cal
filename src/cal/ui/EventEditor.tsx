@@ -18,7 +18,6 @@ export function EventEditor({ api }: { api: CalApi }) {
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const title = useRef<HTMLInputElement>(null);
-  useEffect(() => { title.current?.focus(); if (ed.mode === 'new') title.current?.select(); }, [ed.mode]);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const event = ed.occ?.event ?? null;
   const recurring = !!event && inSeries(event, api.allEvents);
@@ -54,7 +53,7 @@ export function EventEditor({ api }: { api: CalApi }) {
       <form className="ed" onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ '--ev': cal?.color ?? '#7c9cff' } as CSSProperties}>
         <div className="ed-top">
           <span className="ed-dot" />
-          <input ref={title} className="ed-title" value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="Event title" aria-label="Title" disabled={locked} />
+          <input ref={title} {...(ed.mode === 'new' ? { 'data-autofocus': true } : {})} className="ed-title" value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="Event title" aria-label="Title" disabled={locked} />
         </div>
         {locked && <p className="ed-note"><IconLock /> Read-only calendar. You can look but not change it.</p>}
 

@@ -68,15 +68,24 @@ export interface CalendarInfo {
   readonly primary?: boolean;
 }
 
+/** Where a jelly block may be placed: the user's working hours (default), any time of day, or its own from-to. */
+export type JellyWindow =
+  | { readonly kind: 'work' }
+  | { readonly kind: 'anytime' }
+  | { readonly kind: 'custom'; readonly from: string; readonly to: string };
+
+/** A flexible block: one fixed duration that settles into the first free gap of its day. */
 export interface JellyTask {
   readonly id: string;
   readonly title: string;
   /** Local date the task belongs to. */
   readonly date: string;
-  readonly targetMin: number;
-  readonly minMin: number;
-  readonly maxMin: number;
+  readonly durationMin: number;
   readonly done: boolean;
+  /** Absent means working hours. */
+  readonly window?: JellyWindow;
+  /** Wall-clock minutes from midnight of `date` the user dropped it at. Absent means auto placement. */
+  readonly pinMin?: number;
 }
 
 export type View = 'day' | 'week' | 'month' | 'agenda';
@@ -93,6 +102,10 @@ export interface Prefs {
   readonly workEnd: string;
   readonly hiddenCalendars: readonly string[];
   readonly defaultCalendarId: string;
+  /** Extra IANA zones shown as additional hour gutters in day and week view, in display order. */
+  readonly extraZones: readonly string[];
+  /** Colour the user picked per calendar id, over the calendar's own colour. */
+  readonly calendarColors: Readonly<Record<string, string>>;
 }
 
 export const CAL_COLORS = ['#7c9cff', '#e5848b', '#e8b05c', '#6fcf97', '#59c3d6', '#b58cf0', '#e58bc4', '#a3b18a'] as const;
