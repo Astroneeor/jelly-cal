@@ -50,7 +50,7 @@ describe('local storage', () => {
   });
   it('memory storage round trips', async () => {
     const m = openMemoryStorage();
-    await m.save('jelly', [{ id: 'j', title: 'x', date: '2026-11-17', targetMin: 30, minMin: 15, maxMin: 60, done: false }]);
+    await m.save('jelly', [{ id: 'j', title: 'x', date: '2026-11-17', durationMin: 30, done: false }]);
     expect((await m.load()).jelly).toHaveLength(1);
   });
 });

@@ -57,6 +57,10 @@ describe('ICS export and import round trip', () => {
     expect(ids(importIcs(text, ctx))).toEqual(ids(importIcs(text, ctx)));
   });
 
+  it('reads a backup made with the old target/min/max jelly model', () => {
+    const r = importBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, events: [], jelly: [{ id: 'j', title: 'Read', date: '2026-11-17', targetMin: 45, minMin: 30, maxMin: 90, done: false }] }));
+    expect(r).toMatchObject({ ok: true, data: { jelly: [{ id: 'j', durationMin: 45 }] } });
+  });
   it('does not export Google events', () => {
     const g: CalEvent = { ...ev('g'), source: 'google', googleId: 'g', calendarId: 'google:x' };
     expect(exportIcs([g], { nowMs: 0 })).not.toContain('BEGIN:VEVENT');
@@ -129,7 +133,7 @@ describe('ICS import from other apps', () => {
 });
 
 describe('JSON backup', () => {
-  const data = { events: [ev('a'), ev('m', { recurrence: { freq: 'DAILY', interval: 1 }, exdates: ['2026-11-18'] })], calendars: [{ id: 'local:work', name: 'Work', color: '#e8b05c', source: 'local' as const }], jelly: [{ id: 'j', title: 'Read', date: '2026-11-17', targetMin: 45, minMin: 30, maxMin: 90, done: false }], prefs: null };
+  const data = { events: [ev('a'), ev('m', { recurrence: { freq: 'DAILY', interval: 1 }, exdates: ['2026-11-18'] })], calendars: [{ id: 'local:work', name: 'Work', color: '#e8b05c', source: 'local' as const }], jelly: [{ id: 'j', title: 'Read', date: '2026-11-17', durationMin: 45, done: false }], prefs: null };
   it('round trips', () => {
     const text = exportBackup(data, 0);
     expect(JSON.parse(text).format).toBe(BACKUP_FORMAT);

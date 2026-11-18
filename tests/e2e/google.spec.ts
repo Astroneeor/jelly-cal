@@ -24,7 +24,7 @@ test('connect, show Google and local events together, create/delete in Google, h
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
   await expect(page.locator('.ev', { hasText: 'Created in Google' })).toHaveCount(0);
 
-  await page.getByLabel('Work (demo Google)').uncheck({ force: true });
+  await page.getByLabel('Work (demo Google)', { exact: true }).uncheck({ force: true });
   await expect(page.locator('.ev', { hasText: 'Design review' })).toHaveCount(0);
   await expect(page.locator('.ev', { hasText: 'Lunch' })).toBeVisible();
 });
@@ -110,8 +110,8 @@ test('move an event from one Google calendar to another (events.move)', async ({
   await expect(page.getByRole('dialog', { name: 'Edit event' })).toHaveCount(0);
   const after = await page.locator('.ev', { hasText: 'Wanders' }).evaluate((e) => getComputedStyle(e).getPropertyValue('--ev').trim());
   expect(after).not.toBe(before);
-  await page.getByLabel('Work (demo Google)').uncheck({ force: true });
+  await page.getByLabel('Work (demo Google)', { exact: true }).uncheck({ force: true });
   await expect(page.locator('.ev', { hasText: 'Wanders' })).toBeVisible(); // it lives in Home now
-  await page.getByLabel('Home (demo Google)').uncheck({ force: true });
+  await page.getByLabel('Home (demo Google)', { exact: true }).uncheck({ force: true });
   await expect(page.locator('.ev', { hasText: 'Wanders' })).toHaveCount(0);
 });

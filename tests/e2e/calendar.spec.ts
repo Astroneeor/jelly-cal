@@ -115,7 +115,7 @@ test('keyboard navigation, views, and delete with undo', async ({ page }) => {
   await expect(page.locator('.ev', { hasText: 'Lunch' })).toBeVisible();
 });
 
-test('jelly block shrinks when an event is created in its space', async ({ page }) => {
+test('a jelly block moves out of the way when an event is created in its space', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add sample events' }).first().click();
   const jelly = page.locator('.jelly', { hasText: 'Write proposal' });
