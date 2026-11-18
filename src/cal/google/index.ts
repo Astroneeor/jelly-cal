@@ -34,7 +34,19 @@ function demoEvents(zone: string, today: string): Record<string, CalEvent[]> {
     start: new Date(instantAt(addDays(today, -21), 16 * 60, zone)).toISOString(), end: new Date(instantAt(addDays(today, -21), 16 * 60 + 30, zone)).toISOString(), tz: zone,
     recurrence: { freq: 'WEEKLY', interval: 1, byDay: [weekday(today)] },
   });
-  return { 'work@example.com': out };
+  // Secondary, shared and subscribed calendars, so listing, toggling and picking a calendar can be tried without a Google account.
+  const other = (cal: string, id: string, title: string, day: number, allDay: boolean, from = 0, to = 0): CalEvent => ({
+    id: `google:${cal}/${id}`, googleId: id, calendarId: `google:${cal}`, source: 'google', title, allDay, tz: zone,
+    start: allDay ? addDays(today, day) : new Date(instantAt(addDays(today, day), from, zone)).toISOString(),
+    end: allDay ? addDays(today, day + 1) : new Date(instantAt(addDays(today, day), to, zone)).toISOString(),
+  });
+  return {
+    'work@example.com': out,
+    'home@example.com': [other('home@example.com', 'hm1', 'Groceries', 0, false, 17 * 60, 17 * 60 + 45), other('home@example.com', 'hm2', 'Plumber visit', 2, false, 9 * 60, 10 * 60)],
+    'family@group.calendar.google.com': [other('family@group.calendar.google.com', 'fm1', 'Family dinner', 1, false, 18 * 60, 19 * 60 + 30), other('family@group.calendar.google.com', 'fm2', 'School concert', 4, false, 19 * 60, 20 * 60 + 30)],
+    'en.canadian#holiday@group.v.calendar.google.com': [other('en.canadian#holiday@group.v.calendar.google.com', 'hol1', 'Public holiday (demo)', 2, true)],
+    'addressbook#contacts@group.v.calendar.google.com': [other('addressbook#contacts@group.v.calendar.google.com', 'bd1', "Sam's birthday", 3, true)],
+  };
 }
 
 export function createGoogle(zone: string, today: string): GoogleWiring {
@@ -43,7 +55,9 @@ export function createGoogle(zone: string, today: string): GoogleWiring {
     const api = new FakeGoogleApi([
       { id: 'work@example.com', name: 'Work (demo Google)', color: '#e5848b', primary: true, accessRole: 'owner', timeZone: zone },
       { id: 'home@example.com', name: 'Home (demo Google)', color: '#59c3d6', primary: false, accessRole: 'owner', timeZone: zone },
-      { id: 'holidays', name: 'Holidays (demo Google)', color: '#6fcf97', primary: false, accessRole: 'reader', timeZone: zone },
+      { id: 'family@group.calendar.google.com', name: 'Family (shared, demo Google)', color: '#e8b05c', primary: false, accessRole: 'writer', timeZone: zone },
+      { id: 'en.canadian#holiday@group.v.calendar.google.com', name: 'Holidays (subscribed, demo Google)', color: '#6fcf97', primary: false, accessRole: 'reader', timeZone: zone },
+      { id: 'addressbook#contacts@group.v.calendar.google.com', name: 'Birthdays (subscribed, demo Google)', color: '#b58cf0', primary: false, accessRole: 'reader', timeZone: zone },
     ], demoEvents(zone, today));
     return { configured: true, mock: true, sync: new GoogleSync(auth, api), hadSession: false };
   }

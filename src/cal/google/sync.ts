@@ -121,14 +121,22 @@ export class GoogleSync {
       }
       const wantMin = range.startMs - PAD_MS;
       const wantMax = range.endMs + PAD_MS;
+      const skipped: string[] = [];
       for (const cal of calendars) {
         if (this.hidden.has(cal.id)) continue;
         const have = this.loaded.get(cal.id);
         if (!force && have && have.min <= range.startMs && have.max >= range.endMs) continue;
-        const events = await this.api.listEvents(cal.id, { timeMin: new Date(wantMin).toISOString(), timeMax: new Date(wantMax).toISOString() }, cal.timeZone);
-        this.byCal.set(cal.id, events);
-        this.loaded.set(cal.id, { min: wantMin, max: wantMax });
+        try {
+          const events = await this.api.listEvents(cal.id, { timeMin: new Date(wantMin).toISOString(), timeMax: new Date(wantMax).toISOString() }, cal.timeZone);
+          this.byCal.set(cal.id, events);
+          this.loaded.set(cal.id, { min: wantMin, max: wantMax });
+        } catch (e) {
+          // One calendar that cannot be read (removed, no permission) must not hide all the others.
+          if (e instanceof GoogleApiError && (e.kind === 'forbidden' || e.kind === 'not-found' || e.kind === 'unknown')) skipped.push(cal.name);
+          else throw e;
+        }
       }
+      if (skipped.length) this.patch({ notice: { kind: 'warn', text: `Could not load ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ` and ${skipped.length - 3} more` : ''}. The other calendars are shown.` } });
       for (const id of [...this.byCal.keys()]) if (this.hidden.has(id)) { this.byCal.delete(id); this.loaded.delete(id); }
       this.publishEvents();
       this.patch({ lastSync: this.now(), offline: false, notice: this.snap.notice?.action === 'retry' ? null : this.snap.notice });

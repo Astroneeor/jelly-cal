@@ -78,11 +78,12 @@ export class RestGoogleApi implements GoogleApi {
     }
   }
 
+  /** calendarList.list, all pages. showHidden also returns calendars the user hid in Google Calendar (subscribed, holidays, shared), so every calendar can be toggled here. */
   async listCalendars(): Promise<GoogleCalendarInfo[]> {
     const out: GoogleCalendarInfo[] = [];
     let pageToken: string | undefined;
     for (let page = 0; page < 10; page += 1) {
-      const data = (await this.request('GET', '/users/me/calendarList', { maxResults: '250', ...(pageToken ? { pageToken } : {}) })) as {
+      const data = (await this.request('GET', '/users/me/calendarList', { maxResults: '250', showHidden: 'true', ...(pageToken ? { pageToken } : {}) })) as {
         items?: { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string; primary?: boolean; accessRole?: string; timeZone?: string; selected?: boolean; deleted?: boolean }[];
         nextPageToken?: string;
       };

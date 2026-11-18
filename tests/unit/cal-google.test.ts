@@ -222,3 +222,41 @@ describe('client id configuration', () => {
     expect(readClientId('  123-x.apps.googleusercontent.com ')).toBe('123-x.apps.googleusercontent.com');
   });
 });
+
+describe('every Google calendar is listed and loaded', () => {
+  it('asks calendarList for hidden calendars too and follows every page token', async () => {
+    const page = (n: number, next?: string) => json({ items: [{ id: `c${n}`, summary: `C${n}`, accessRole: n === 2 ? 'reader' : 'owner', hidden: n === 2 }], ...(next ? { nextPageToken: next } : {}) });
+    const { api, calls } = rest([page(1, 'p2'), page(2, 'p3'), page(3)]);
+    const list = await api.listCalendars();
+    expect(list.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
+    expect(calls).toHaveLength(3);
+    expect(calls[0]!.url).toContain('showHidden=true');
+    expect(calls[1]!.url).toContain('pageToken=p2');
+    expect(calls[2]!.url).toContain('pageToken=p3');
+  });
+  it('the mock exposes owned, shared and read-only subscribed calendars', async () => {
+    const api = new FakeGoogleApi([
+      { ...cal, id: 'a' }, { ...cal, id: 'b', primary: false, accessRole: 'writer' }, { ...cal, id: 'holidays', primary: false, accessRole: 'reader' },
+    ], { a: [{ ...gEvent('e1', 'A1'), calendarId: 'google:a', id: 'google:a/e1' }], b: [{ ...gEvent('e2', 'B1'), calendarId: 'google:b', id: 'google:b/e2' }], holidays: [{ ...gEvent('e3', 'Hol'), calendarId: 'google:holidays', id: 'google:holidays/e3' }] });
+    const sync = new GoogleSync(new FakeAuth('signed-out'), api, () => 1);
+    sync.setRange(RANGE);
+    await sync.connect();
+    const s = sync.getSnapshot();
+    expect(s.calendars.map((c) => c.id)).toEqual(['a', 'b', 'holidays']);
+    expect(s.events.map((e) => e.title).sort()).toEqual(['A1', 'B1', 'Hol']);
+    // hiding one stops its events from showing
+    sync.setHidden(['google:holidays']);
+    await sync.refresh();
+    expect(sync.getSnapshot().events.map((e) => e.title).sort()).toEqual(['A1', 'B1']);
+  });
+  it('one unreadable calendar does not hide the others', async () => {
+    const api = new FakeGoogleApi([{ ...cal, id: 'a' }, { ...cal, id: 'bad', primary: false }], { a: [{ ...gEvent('e1', 'A1'), calendarId: 'google:a', id: 'google:a/e1' }] });
+    const real = api.listEvents.bind(api);
+    api.listEvents = (id: string, r: { timeMin: string; timeMax: string }) => (id === 'bad' ? Promise.reject(new GoogleApiError('forbidden', 'no access', 403)) : real(id, r));
+    const sync = new GoogleSync(new FakeAuth('signed-out'), api, () => 1);
+    sync.setRange(RANGE);
+    await sync.connect();
+    expect(sync.getSnapshot().events.map((e) => e.title)).toEqual(['A1']);
+    expect(sync.getSnapshot().notice?.text).toMatch(/Could not load/);
+  });
+});
