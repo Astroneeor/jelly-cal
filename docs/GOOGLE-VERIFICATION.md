@@ -98,7 +98,7 @@ Tasks scope."
 | Item | Status | Who |
 |---|---|---|
 | Public homepage describing the app at `https://jelly.neeorlab.dev/` | built by the web lane (spec: public homepage for logged-out visitors) | done in code; verify live |
-| `/privacy` with Google data use and the Limited Use statement (`src/content/privacy.md`) | **done** (Neeor, support@neeorlab.dev; `[country]` still open) | owner fills countrys |
+| `/privacy` with Google data use and the Limited Use statement (`src/content/privacy.md`) | **done** (Neeor, support@neeorlab.dev; `[country]` still open) | owner fills country |
 | `/terms` (`src/content/terms.md`) | **done** (same placeholders) | owner fills placeholders |
 | Footer links Privacy and Terms on every public page | web lane | verify live |
 | In-app account + data deletion (`DELETE /api/account`), Google disconnect + revoke | server + web lanes (spec) | verify live |
