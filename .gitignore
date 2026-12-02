@@ -11,3 +11,6 @@ playwright-report/
 .claude/
 coverage/
 dist-mock/
+
+# Third-party visual references: kept locally, not published
+docs/references/
