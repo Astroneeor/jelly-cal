@@ -16,7 +16,7 @@ import { expandAll } from '../cal/recurrence';
 import { applyTheme, watchSystemTheme } from '../design/theme';
 import {
   applyPatch, bodyFromDraft, calView, datesFor, defaultCalendar, fallbackPrefs, isRecurringInstance, jellyItems, mergeEvents, patchForMove, patchFromDraft,
-  rangeOf, solverTasks, step, type CalView, type JellyItem,
+  rangeOf, solverTasks, step, syncProblem as findSyncProblem, type CalView, type JellyItem,
 } from './logic';
 
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -203,6 +203,19 @@ export function useStore(services: Services, session: Session, width: number) {
   const refreshRef = useRef(refreshEvents);
   refreshRef.current = refreshEvents;
 
+  /** Retry after a sync error: reload calendars (their sync state) and the visible events. */
+  const [retrying, setRetrying] = useState(false);
+  const retrySync = useCallback(async () => {
+    setRetrying(true);
+    try {
+      loaded.current = [];
+      await loadAll();
+      await refreshRef.current();
+    } finally {
+      setRetrying(false);
+    }
+  }, [loadAll]);
+
   const refreshTasks = useCallback(async () => {
     try {
       const [t, j] = await Promise.all([softGoogle(api.getTasks(), EMPTY_TASKS), api.listJelly()]);
@@ -234,6 +247,7 @@ export function useStore(services: Services, session: Session, width: number) {
 
   // ---------------------------------------------------------------- derived
   const calViews = useMemo(() => calendars.map(calView), [calendars]);
+  const syncProblem = useMemo(() => findSyncProblem(googleStatus, calendars), [googleStatus, calendars]);
   const calById = useMemo(() => new Map<string, CalView>(calViews.map((c) => [c.id, c])), [calViews]);
   const shownIds = useMemo(() => new Set(calendars.filter((c) => c.selected).map((c) => c.id)), [calendars]);
   const occurrences = useMemo<readonly Occurrence[]>(
@@ -506,7 +520,7 @@ export function useStore(services: Services, session: Session, width: number) {
     calendars, calViews, calById, defaultCal, toggleCalendar, setCalendarColor, taskLists: tasks.lists, toggleTaskList,
     events, occurrences, eventsLoading, refreshEvents, createEvent, saveEvent, moveEvent, deleteEvent, undo,
     items, itemByKey, jellyByDate, quickJelly, updateItem, deleteItem, commitItem, placeItem, tasks,
-    offline, readOnly, live, connectGoogle, disconnectGoogle, deleteAccount, signOut,
+    offline, readOnly, live, syncProblem, retrySync, retrying, connectGoogle, disconnectGoogle, deleteAccount, signOut,
     toasts, toast, dismissToast, scopeAsk, conflict, editor, openNew, openEdit, closeEditor, newDraftAt, selected, setSelected,
   };
 }

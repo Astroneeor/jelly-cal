@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ViewKind } from '../../api/types';
 import { timeLabel } from '../../cal/dates';
 import { IAlert, ICal, IChevL, IChevR, ICloudOff, IGear, IJelly, ILayers, IPlus, IRefresh, ISidebar, IUndo } from '../../design/icons';
-import { titleFor } from '../logic';
+import { titleFor, type SyncProblem } from '../logic';
 import { linkProps } from '../router';
 import type { Store } from '../store';
 import { ThemeToggle } from '../../pages/PublicChrome';
@@ -67,8 +67,8 @@ export function TopBar({ store, layout, onToggleSidebar, onToggleTray, trayOpen 
 const nextSlot = (): number => { const d = new Date(); return Math.min(22 * 60, (d.getHours() + 1) * 60); };
 
 function SyncDot({ store }: { store: Store }) {
-  const state = store.offline ? 'offline' : store.eventsLoading ? 'syncing' : store.live ? 'live' : 'idle';
-  const label = { offline: 'Offline', syncing: 'Syncing with Google', live: 'Live: changes in Google appear within seconds', idle: 'Connected' }[state];
+  const state = store.offline ? 'offline' : store.syncProblem ? 'error' : store.eventsLoading ? 'syncing' : store.live ? 'live' : 'idle';
+  const label = { offline: 'Offline', error: 'Sync problem: see the message above the calendar', syncing: 'Syncing with Google', live: 'Live: changes in Google appear within seconds', idle: 'Connected' }[state];
   return <span className={`sync-dot ${state}`} role="status" aria-label={label} title={label} />;
 }
 
@@ -94,14 +94,8 @@ export function Banners({ store }: { store: Store }) {
         <button type="button" className="btn btn-sm" onClick={() => void store.reload()}><IRefresh /> Retry</button>
       </div>,
     );
-  } else if (store.googleStatus === 'needs_reconnect') {
-    out.push(
-      <div key="rc" className="banner danger" role="alert" data-testid="reconnect-banner">
-        <IAlert />
-        <span className="grow">Google needs you to reconnect. Your calendar is shown as last synced; changes cannot be saved until then.</span>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => void store.connectGoogle('/app')}>Reconnect</button>
-      </div>,
-    );
+  } else if (store.syncProblem) {
+    out.push(<SyncProblemBanner key="sync" problem={store.syncProblem} retrying={store.retrying} onRetry={() => void store.retrySync()} onReconnect={() => void store.connectGoogle('/app')} />);
   } else if (store.phase === 'ready' && store.me && !store.me.google.connected) {
     out.push(
       <div key="nc" className="banner info" role="status">
@@ -112,6 +106,27 @@ export function Banners({ store }: { store: Store }) {
     );
   }
   return out.length ? <div className="banners">{out}</div> : null;
+}
+
+/** Google sync is broken: a reconnect is needed, or Google refused some or all calendars. Plain words, a way out. */
+export function SyncProblemBanner({ problem, retrying = false, onRetry, onReconnect }: { problem: SyncProblem; retrying?: boolean; onRetry: () => void; onReconnect: () => void }) {
+  const reconnect = problem.kind === 'reconnect';
+  return (
+    <div className="banner danger" role="alert" data-testid={reconnect ? 'reconnect-banner' : 'sync-error-banner'} data-kind={problem.kind}>
+      <IAlert />
+      <span className="grow"><b>{problem.title}</b><small>{problem.detail}</small></span>
+      <span className="banner-actions">
+        {reconnect ? (
+          <button type="button" className="btn btn-sm btn-primary" onClick={onReconnect}>Reconnect</button>
+        ) : (
+          <>
+            <button type="button" className="btn btn-sm" onClick={onRetry} disabled={retrying} data-testid="sync-retry"><IRefresh className={retrying ? 'spin' : ''} /> {retrying ? 'Retrying…' : 'Retry'}</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={onReconnect}>Reconnect Google</button>
+          </>
+        )}
+      </span>
+    </div>
+  );
 }
 
 export function Toasts({ store }: { store: Store }) {

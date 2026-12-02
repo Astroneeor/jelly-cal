@@ -1,7 +1,7 @@
 /** Sidebar: logo, mini month, calendar and task-list pickers, settings and account. Collapses to a rail on tablets. */
 import { addMonths, dayNum, monthGrid, monthYear, weekdayShort } from '../../cal/dates';
 import { HUE_HEX, HUES, HUE_LABEL } from '../../design/hues';
-import { IChevL, IChevR, IGear, IJelly, ILayers, ILock, IRefresh, ISidebar } from '../../design/icons';
+import { IAlert, IChevL, IChevR, IGear, IJelly, ILayers, ILock, IRefresh, ISidebar } from '../../design/icons';
 import { Logo } from '../../pages/PublicChrome';
 import { linkProps } from '../router';
 import type { Store } from '../store';
@@ -52,14 +52,14 @@ export function CalendarPicker({ store }: { store: Store }) {
         <h3 className="picker-h" id="cal-picker-h">Calendars {store.calViews.some((c) => c.sync === 'syncing') ? <IRefresh className="spin" aria-label="Syncing" /> : null}</h3>
         <ul>
           {store.calViews.map((c) => (
-            <li key={c.id} className={`pick hue-${c.hue}`}>
-              <label>
+            <li key={c.id} className={`pick hue-${c.hue} ${c.sync === 'error' ? 'has-error' : ''}`}>
+              <label title={c.name}>
                 <input type="checkbox" className="bead" checked={c.selected} onChange={(e) => void store.toggleCalendar(c.id, e.target.checked)} disabled={store.readOnly} />
                 <span className="pick-name">{c.name}</span>
               </label>
+              {c.sync === 'error' ? <span className="pick-warn" title="Couldn't sync: Google refused access. Showing what was synced last." data-testid="cal-sync-warning"><IAlert aria-hidden="true" /><span className="sr-only">sync failed</span></span> : null}
               {c.readOnly ? <span className="pick-flag" title="Read-only"><ILock aria-label="read-only" /></span> : null}
               {c.hiddenInGoogle ? <span className="badge" title="Hidden in Google Calendar's list">hidden</span> : null}
-              {c.sync === 'error' ? <span className="badge warn" title="Last sync failed">sync error</span> : null}
               <button type="button" className="pick-color" aria-label={`Colour for ${c.name}`} aria-expanded={colorFor === c.id} onClick={() => setColorFor(colorFor === c.id ? null : c.id)} />
               {colorFor === c.id ? (
                 <div className="swatches" role="group" aria-label={`Colours for ${c.name}`}>

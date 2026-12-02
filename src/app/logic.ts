@@ -1,5 +1,5 @@
 /** Pure helpers between the API shapes and the calendar UI. No React here, so all of it is unit tested. */
-import type { ApiEvent, CalendarDto, EventPatch, NewEventBody, PrefsDto, TaskDto, TasksDto, ViewKind } from '../api/types';
+import type { ApiEvent, CalendarDto, EventPatch, GoogleStatus, NewEventBody, PrefsDto, TaskDto, TasksDto, ViewKind } from '../api/types';
 import { addDays, addMonths, dayNum, daysFrom, dayStartMs, diffDays, hhmmToMin, instantAt, longDate, monthYear, shortDate, startOfWeek, visibleDates } from '../cal/dates';
 import type { Draft, MoveTarget } from '../cal/editing';
 import type { CalEvent, JellyTask, JellyWindow, Occurrence } from '../cal/model';
@@ -106,6 +106,49 @@ export const applyPatch = (e: ApiEvent, p: EventPatch): ApiEvent => ({ ...e, ...
 
 export interface CalView { readonly id: string; readonly name: string; readonly hue: Hue; readonly readOnly: boolean; readonly primary: boolean; readonly selected: boolean; readonly hiddenInGoogle: boolean; readonly sync: CalendarDto['sync'] }
 export const calView = (c: CalendarDto): CalView => ({ id: c.id, name: c.name, hue: hueOf(c.colorOverride || c.color, c.id), readOnly: c.readOnly, primary: c.primary, selected: c.selected, hiddenInGoogle: c.hiddenInGoogle, sync: c.sync });
+
+// ------------------------------------------------------------------ sync problems
+
+/** What to tell the user when Google sync is broken: Google wants a reconnect, or refused access to some or all calendars. */
+export interface SyncProblem {
+  readonly kind: 'reconnect' | 'refused' | 'partial';
+  /** Names of the calendars whose last sync failed (shown ones only). */
+  readonly calendars: readonly string[];
+  readonly title: string;
+  readonly detail: string;
+}
+
+const listNames = (names: readonly string[]): string => {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+};
+
+/**
+ * Reads the server's signals: `/api/me` google.status `needs_reconnect`, and `sync: 'error'` on calendars (the server
+ * sets it when Google refuses a calendar sync, e.g. the Calendar API is disabled for the app or access was revoked).
+ */
+export function syncProblem(status: GoogleStatus, calendars: readonly Pick<CalendarDto, 'name' | 'selected' | 'sync'>[]): SyncProblem | null {
+  const failed = calendars.filter((c) => c.selected && c.sync === 'error').map((c) => c.name);
+  if (status === 'needs_reconnect') {
+    return { kind: 'reconnect', calendars: failed, title: 'Google needs you to reconnect.', detail: 'Your calendar is shown as last synced; changes cannot be saved until you reconnect.' };
+  }
+  if (!failed.length) return null;
+  const shown = calendars.filter((c) => c.selected).length;
+  if (failed.length === shown) {
+    return {
+      kind: 'refused', calendars: failed,
+      title: 'Google refused access to your calendars.',
+      detail: 'Events shown are from the last successful sync. If you manage this app, make sure the Google Calendar API is enabled, then retry.',
+    };
+  }
+  return {
+    kind: 'partial', calendars: failed,
+    title: `Couldn't sync ${listNames(failed)}.`,
+    detail: `Google refused access to ${failed.length === 1 ? 'this calendar' : 'these calendars'}, so ${failed.length === 1 ? 'it shows' : 'they show'} what was synced last. If you manage this app, make sure the Google Calendar API is enabled, then retry.`,
+  };
+}
 
 /** The calendar new events go to: the preference if writable and shown, else the primary, else any writable one. */
 export function defaultCalendar(cals: readonly CalendarDto[], pref: string | null): string | null {

@@ -11,8 +11,9 @@ import {
   type TaskDto, type TaskJellyPatch, type TaskListDto, type TasksDto,
 } from './types';
 
-export type MockScenario = 'notconnected' | 'reconnect' | 'offline' | 'ratelimit' | 'empty' | 'slow' | 'conflict';
-export const MOCK_SCENARIOS: readonly MockScenario[] = ['notconnected', 'reconnect', 'offline', 'ratelimit', 'empty', 'slow', 'conflict'];
+/** `syncerror`: Google refused every calendar sync (sync: 'error' on all); `syncpartial`: only some calendars failed. */
+export type MockScenario = 'notconnected' | 'reconnect' | 'offline' | 'ratelimit' | 'empty' | 'slow' | 'conflict' | 'syncerror' | 'syncpartial';
+export const MOCK_SCENARIOS: readonly MockScenario[] = ['notconnected', 'reconnect', 'offline', 'ratelimit', 'empty', 'slow', 'conflict', 'syncerror', 'syncpartial'];
 
 /** "conflict,slow" -> a set of known scenarios (unknown names are ignored). */
 export function parseScenarios(text: string | null | undefined): Set<MockScenario> {
@@ -59,6 +60,9 @@ export function demoData(zone: string, nowMs: number, nextEtag: () => string): D
     { id: 'gc_work', name: 'Work', color: '#039be5', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
     { id: 'gc_family', name: 'Family', color: '#e67c73', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
     { id: 'gc_side', name: 'Studio', color: '#8e24aa', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_hiring', name: 'Hiring', color: '#d81b60', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_launch', name: 'Launch: Jellytime v2', color: '#f09300', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_finance', name: 'Finance', color: '#7986cb', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
     { id: 'gc_holidays', name: 'Holidays in Canada', color: '#f6bf26', readOnly: true, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
     { id: 'gc_birthdays', name: 'Birthdays', color: '#f4511e', readOnly: true, primary: false, hiddenInGoogle: true, selected: true, sync: 'idle' },
     { id: 'gc_gym', name: 'Gym crew', color: '#0b8043', readOnly: false, primary: false, hiddenInGoogle: true, selected: false, sync: 'idle' },
@@ -103,6 +107,26 @@ export function demoData(zone: string, nowMs: number, nextEtag: () => string): D
   timed('ge_late-show', 'gc_side', 'Late show at the Rex', addDays(ws, 5), '22:30', '01:00', { location: 'The Rex Hotel Jazz Bar' });
   timed('ge_brunch', 'gc_family', 'Brunch with Jo & Alex', addDays(ws, 6), '11:00', '12:30');
   allDay('ge_mum-bday', 'gc_birthdays', "Mum's birthday", addDays(ws, 4), 1, { readOnly: true });
+
+  // today is the busy one: back-to-back meetings, 15-minute check-ins, overlaps that cascade and sit side by side
+  const D0 = today;
+  timed('ge_d0-triage', 'gc_work', 'Inbox triage', D0, '08:45', '09:15');
+  timed('ge_d0-launch-copy', 'gc_launch', 'Launch copy check-in', D0, '09:45', '10:00');
+  timed('ge_d0-interview', 'gc_hiring', 'Interview: senior frontend candidate', D0, '10:30', '11:15', { location: 'Meet' });
+  timed('ge_d0-vendor', 'gc_finance', 'Vendor call: Acme print', D0, '11:30', '12:15');
+  timed('ge_d0-rent', 'gc_personal', 'Pay rent', D0, '13:00', '13:15');
+  timed('ge_d0-budget', 'gc_finance', 'Budget review Q1', D0, '14:00', '14:45');
+  timed('ge_d0-plumber', 'gc_personal', 'Call the plumber', D0, '15:30', '15:45');
+  timed('ge_d0-pickup', 'gc_family', 'School pickup', D0, '17:45', '18:15');
+
+  // the rest of this week, busier than a demo usually is
+  timed('ge_w-roadmap', 'gc_work', 'Roadmap workshop with the leadership team', addDays(today, 1), '10:00', '11:30', { location: 'Room 4B' });
+  timed('ge_w-ops', 'gc_launch', 'Ops review', addDays(today, 1), '10:00', '10:30');
+  timed('ge_w-press', 'gc_launch', 'Press kit review', addDays(today, 1), '13:00', '13:15');
+  timed('ge_w-ref', 'gc_hiring', 'Reference check', addDays(today, 2), '11:00', '11:20');
+  timed('ge_w-coffee', 'gc_personal', 'Coffee chat with Ana', addDays(today, 2), '13:00', '13:30');
+  timed('ge_w-invoice', 'gc_finance', 'Send invoices', addDays(today, 3), '09:00', '09:15');
+  timed('ge_w-launch', 'gc_launch', 'Launch go / no-go', addDays(today, 3), '16:00', '16:30');
 
   // last weeks
   timed('ge_haircut', 'gc_personal', 'Haircut', addDays(ws, -12), '17:00', '17:45');
@@ -204,6 +228,7 @@ export class MockApi implements ApiClient {
     this.lists = copy([...(seed.tasks?.lists ?? demo.lists)]);
     this.tasks = copy([...(seed.tasks?.tasks ?? demo.tasks)]) as Task[];
     this.jelly = copy([...(seed.jelly ?? demo.jelly)]);
+    this.applySyncScenario();
     this.prefs = {
       view: 'week', theme: 'system', weekStart: 1, hour12: false, zone: this.zone, extraZones: [], workStart: '09:00', workEnd: '18:00',
       defaultCalendarId: 'gc_personal', jelly: true, ...seed.prefs,
@@ -223,10 +248,18 @@ export class MockApi implements ApiClient {
     else this.google = 'ok';
     const off = this.scenarios.has('offline');
     if (was !== off) for (const l of this.statusListeners) l(!off);
+    this.applySyncScenario();
     this.emit({ type: 'google-status' });
   }
 
   failNext(code: ErrorCode | 'offline'): void { this.failNextCode = code; }
+
+  /** Marks calendars as the server does when Google refuses a sync (all of them, or just Hiring and Finance). */
+  private applySyncScenario(): void {
+    const all = this.scenarios.has('syncerror');
+    const some = this.scenarios.has('syncpartial');
+    this.calendars = this.calendars.map((c) => ({ ...c, sync: all || (some && (c.id === 'gc_hiring' || c.id === 'gc_finance')) ? 'error' : 'idle' }));
+  }
 
   connectGoogle(): void {
     this.scenarios.delete('notconnected');
