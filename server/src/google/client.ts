@@ -35,9 +35,9 @@ async function errorOf(res: Response): Promise<GoogleError> {
   if (s === 412) return new GoogleError('precondition', s, 'Precondition failed');
   if (s === 404) return new GoogleError('not_found', s, 'Not found in Google');
   if (s === 429 || (s === 403 && RATE_REASONS.has(reason))) return new GoogleError('rate', s, 'Google rate limit');
-  if (s === 403) return new GoogleError('forbidden', s, message || 'Forbidden by Google');
+  if (s === 403) return new GoogleError('forbidden', s, message || 'Forbidden by Google', reason);
   if (s >= 500) return new GoogleError('server', s, 'Google server error');
-  return new GoogleError('bad_request', s, message || `Google returned ${s}`);
+  return new GoogleError('bad_request', s, message || `Google returned ${s}`, reason);
 }
 
 /** Calls one user's Google APIs. `token(force)` returns a valid access token; force=true after a 401. */

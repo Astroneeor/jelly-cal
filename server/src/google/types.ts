@@ -63,11 +63,14 @@ export type GoogleErrorKind = 'auth' | 'invalid_grant' | 'gone' | 'precondition'
 export class GoogleError extends Error {
   readonly kind: GoogleErrorKind;
   readonly status: number;
-  constructor(kind: GoogleErrorKind, status: number, message: string) {
+  /** Google's machine reason (e.g. accessNotConfigured, insufficientPermissions); a fixed label, safe to log. */
+  readonly reason: string;
+  constructor(kind: GoogleErrorKind, status: number, message: string, reason = '') {
     super(message);
     this.name = 'GoogleError';
     this.kind = kind;
     this.status = status;
+    this.reason = /^[A-Za-z_]{1,64}$/.test(reason) ? reason : '';
   }
 }
 

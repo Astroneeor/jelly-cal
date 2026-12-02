@@ -45,7 +45,7 @@ export class SyncWorker {
 
   private report(owner: string, e: unknown) {
     if (e instanceof ApiError && (e.code === 'google_reconnect_required' || e.code === 'google_not_connected')) return;
-    const err = e instanceof GoogleError ? `${e.kind}:${e.status}` : e instanceof ApiError ? e.code : e instanceof Error ? e.name : 'unknown';
+    const err = e instanceof GoogleError ? `${e.kind}:${e.status}${e.reason ? `:${e.reason}` : ''}` : e instanceof ApiError ? e.code : e instanceof Error ? e.name : 'unknown';
     this.d.log.warn('sync job failed', { user: owner, err });
   }
 
