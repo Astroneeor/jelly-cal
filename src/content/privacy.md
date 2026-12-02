@@ -3,8 +3,8 @@
 **Last updated: 1 December 2026**
 
 Jellytime is a calendar and flexible-task planner at **https://jelly.neeorlab.dev**. It is a personal project run by
-[Owner name] ("we", "us") as part of neeorlab.dev, on a server we operate ourselves. This policy explains what
-Jellytime collects, why, where it is kept, and how you can delete it. Questions: **[contact email]**.
+Neeor ("we", "us") as part of neeorlab.dev, on a server we operate ourselves. This policy explains what
+Jellytime collects, why, where it is kept, and how you can delete it. Questions: **support@neeorlab.dev**.
 
 ## The short version
 
@@ -130,7 +130,7 @@ https://myaccount.google.com/connections. Jellytime will then ask you to reconne
 ## Your choices and rights
 
 You can see and change your data in Jellytime, disconnect Google, or delete your account yourself at any time. You can
-also email **[contact email]** to ask for a copy of your data, a correction, or deletion, or to ask any question about
+also email **support@neeorlab.dev** to ask for a copy of your data, a correction, or deletion, or to ask any question about
 this policy. Depending on where you live, you may have further rights under data-protection law, including the right
 to complain to your local data-protection authority.
 
@@ -146,4 +146,4 @@ tell you in the app before it takes effect, and ask for your consent again where
 
 ## Contact
 
-[Owner name], neeorlab.dev, **[contact email]**
+Neeor, neeorlab.dev, **support@neeorlab.dev**

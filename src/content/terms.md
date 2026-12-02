@@ -3,8 +3,8 @@
 **Last updated: 1 December 2026**
 
 These terms apply to Jellytime at **https://jelly.neeorlab.dev**, a calendar and flexible-task planner run by
-[Owner name] ("we", "us") as a personal project of neeorlab.dev. By using Jellytime you agree to them. If you don't
-agree, please don't use it. Questions: **[contact email]**.
+Neeor ("we", "us") as a personal project of neeorlab.dev. By using Jellytime you agree to them. If you don't
+agree, please don't use it. Questions: **support@neeorlab.dev**.
 
 ## 1. What Jellytime is
 
@@ -85,4 +85,4 @@ These terms are governed by the laws of [jurisdiction], without regard to confli
 
 ## 12. Contact
 
-[Owner name], neeorlab.dev, **[contact email]**
+Neeor, neeorlab.dev, **support@neeorlab.dev**
