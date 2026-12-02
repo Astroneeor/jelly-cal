@@ -99,14 +99,14 @@ Tasks scope."
 |---|---|---|
 | Public homepage describing the app at `https://jelly.neeorlab.dev/` | built by the web lane (spec: public homepage for logged-out visitors) | done in code; verify live |
 | `/privacy` with Google data use and the Limited Use statement (`src/content/privacy.md`) | **done** (Neeor, support@neeorlab.dev, Canada) | none |
-| `/terms` (`src/content/terms.md`) | **done** (same placeholders) | owner fills placeholders |
+| `/terms` (`src/content/terms.md`) | **done** (Neeor, support@neeorlab.dev, Canada) | none |
 | Footer links Privacy and Terms on every public page | web lane | verify live |
 | In-app account + data deletion (`DELETE /api/account`), Google disconnect + revoke | server + web lanes (spec) | verify live |
 | Tokens encrypted at rest (AES-256-GCM, `TOKEN_ENC_KEY`), none in browser or logs | server lane (spec) | done in code |
 | HTTPS everywhere, strict CSP with no Google hosts in the browser (`deploy/SECURITY-HEADERS.md`) | **done** (spec) | — |
 | Scope decision: `calendar.events` + `calendar.calendarlist.readonly` | **done** | implemented in the server's `SCOPES` |
 | Google Cloud project `Jellytime`, APIs enabled, consent screen, client (docs/GOOGLE-SETUP.md) | open | **owner** |
-| Support email and developer contact on the consent screen; real contact email in privacy/terms | open | **owner** |
+| Support email and developer contact on the consent screen (support@neeorlab.dev; already in privacy/terms) | open | **owner** |
 | App logo (120×120 PNG) for branding | open | **owner** (the web lane's mascot works) |
 | Verify `neeorlab.dev` in Google Search Console (DNS TXT record in Cloudflare) | open | **owner** |
 | Brand verification (Branding page → submit) | open | **owner** |
