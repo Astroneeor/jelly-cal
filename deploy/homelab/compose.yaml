@@ -35,6 +35,12 @@ services:
     mem_limit: 512m
     pids_limit: 128
     restart: unless-stopped
+    # Logs hold no tokens or event contents (server rule) and are rotated: the privacy policy relies on this.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s
