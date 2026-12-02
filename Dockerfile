@@ -32,9 +32,10 @@ WORKDIR /app/server
 ENV CI=1 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 COPY server/package.json server/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
-# The server may import pure shared modules from ../src/cal (no React); its build bundles them.
+# The server imports pure shared modules from ../src/cal and ../src/time (no React); its build bundles them.
 COPY server/ ./
 COPY src/cal /app/src/cal
+COPY src/time /app/src/time
 RUN npm run build \
  && test -f dist/main.js \
  && npm prune --omit=dev --ignore-scripts \

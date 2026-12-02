@@ -69,6 +69,12 @@ describe('static SPA', () => {
     expect((await h.req('GET', '/.env')).status).toBe(404);
     expect((await h.req('GET', '/package.json')).status).toBe(404);
   });
+  it('answers 404 (not the app shell) for Supabase-style API prefixes', async () => {
+    for (const p of ['/rest/v1/', '/rest/v1/profiles', '/storage/v1/object', '/realtime/v1', '/functions/v1/x', '/graphql/v1', '/pg/meta']) {
+      expect((await h.req('GET', p)).status, p).toBe(404);
+    }
+    expect((await h.req('GET', '/restaurants')).status).toBe(200);
+  });
 });
 
 describe('health', () => {

@@ -73,6 +73,8 @@ async function main() {
     GOOGLE_CLIENT_ID: '000000000000-smokefixture.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: randomBytes(16).toString('hex'),
     TOKEN_ENC_KEY: randomBytes(32).toString('base64'),
+    COOKIE_SECRET: randomBytes(32).toString('base64'),
+    NODE_ENV: 'production',
     TURNSTILE_SECRET: randomBytes(16).toString('hex'),
     PUBLIC_ORIGIN: 'https://jelly.example.invalid',
   };

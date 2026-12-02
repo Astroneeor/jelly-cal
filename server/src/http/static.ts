@@ -25,6 +25,8 @@ export async function serveStatic(rootDir: string, pathname: string, method: str
   let decoded: string;
   try { decoded = decodeURIComponent(pathname); } catch { return null; }
   if (decoded.includes('\0')) return null;
+  // Supabase-style API prefixes are never the app shell: they answer 404 so nothing looks exposed.
+  if (/^\/(api|auth|rest|storage|realtime|functions|graphql|pg)(\/|$)/i.test(decoded)) return null;
   // Never source maps, dotfiles (.env*), or package manifests, even if they ended up in STATIC_DIR.
   if (/\.map$/i.test(decoded) || /(^|\/)\./.test(decoded) || /(^|\/)package(-lock)?\.json$/i.test(decoded)) return null;
   const candidates = decoded.endsWith('/') ? [join(decoded, 'index.html')] : [decoded, `${decoded}.html`, join(decoded, 'index.html')];
