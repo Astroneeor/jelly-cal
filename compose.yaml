@@ -1,31 +1,49 @@
-# Jelly Timeline: one stateless web container. Usable with `docker compose` locally and as a
-# Coolify "Docker Compose" resource. The app has no server-side state and no secrets: both build
-# args are PUBLIC values (leave empty for a guest-only, local-first build).
-# Loopback binding by default; Coolify's proxy / Cloudflare Tunnel provide public ingress.
+# Jellytime v2: the app container (SPA + Node server on :8080). DEPLOY.md has the full runbook.
+#
+# Needs the external network `jelly-net`, created by the homelab Supabase stack
+# (~/docker-stacks/stacks/supabase-jelly), so the server reaches supabase-jelly-db:5432 and
+# supabase-jelly-auth:9999 by name. Secrets come from .env (copy .env.example, chmod 600, never commit).
+#
+#   docker compose build && docker compose up -d      # local run, published on 127.0.0.1:${JELLY_PORT:-4185}
+#
+# Public routing on the homelab is NOT done here: use ~/docker-stacks/stacks/jelly (Traefik labels on the
+# coolify network; template in deploy/homelab/compose.yaml) or a Coolify Docker Compose resource.
 services:
-  jelly-timeline:
+  jellytime:
     build:
       context: .
       args:
-        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
-        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
-    image: ${JELLY_IMAGE:-jelly-timeline:local}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+    image: ${JELLY_IMAGE:-jellytime:local}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8080"
+      STATIC_DIR: /app/dist
     ports:
       - "127.0.0.1:${JELLY_PORT:-4185}:8080"
+    networks:
+      - jelly-net
+    init: true
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=16m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 128m
-    pids_limit: 64
+    mem_limit: 512m
+    pids_limit: 128
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 3s
-      start_period: 30s
+      start_period: 20s
       start_interval: 1s
       retries: 3
+
+networks:
+  jelly-net:
+    external: true
