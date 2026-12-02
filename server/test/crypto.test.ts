@@ -48,14 +48,21 @@ describe('PKCE', () => {
 
 describe('config', () => {
   const base = {
-    DATABASE_URL: 'postgres://x', SUPABASE_JWT_SECRET: 'x'.repeat(40), GOTRUE_URL: 'http://auth:9999', PUBLIC_ORIGIN: 'https://jelly.test',
-    GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', TOKEN_ENC_KEY: randomBytes(32).toString('base64'), TURNSTILE_SECRET: 't',
+    DATABASE_URL: 'postgres://x', GOTRUE_URL: 'http://auth:9999', PUBLIC_ORIGIN: 'https://jelly.test',
+    GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', TOKEN_ENC_KEY: randomBytes(32).toString('base64'), COOKIE_SECRET: randomBytes(32).toString('base64'), TURNSTILE_SECRET: 't',
   };
   it('loads a complete environment', () => {
     const c = loadConfig({ ...base, NODE_ENV: 'production' });
     expect(c.port).toBe(8080);
     expect(c.tokenEncKey).toHaveLength(32);
     expect(c.staticDir).toBe('../dist');
+    expect(c.jwtIssuer).toBe('https://jelly.test/auth/v1');
+    expect(c.jwksUrl).toBe('http://auth:9999/.well-known/jwks.json');
+    expect(c.cookieSecret).toHaveLength(32);
+  });
+  it('requires COOKIE_SECRET (32 bytes, different from TOKEN_ENC_KEY)', () => {
+    expect(() => loadConfig({ ...base, COOKIE_SECRET: '' })).toThrow(/COOKIE_SECRET/);
+    expect(() => loadConfig({ ...base, COOKIE_SECRET: base.TOKEN_ENC_KEY })).toThrow(/differ/);
   });
   it('refuses TURNSTILE_DISABLED in production', () => {
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', TURNSTILE_DISABLED: '1' })).toThrow(/TURNSTILE_DISABLED/);

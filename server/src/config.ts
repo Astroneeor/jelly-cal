@@ -5,15 +5,19 @@ export interface Config {
   readonly port: number;
   readonly staticDir: string;
   readonly databaseUrl: string;
-  readonly jwtSecret: string;
-  readonly jwtIssuer: string | undefined;
+  /** Expected `iss` of GoTrue access tokens (default `${PUBLIC_ORIGIN}/auth/v1`). */
+  readonly jwtIssuer: string;
+  /** GoTrue's JWKS (ES256 public keys). Default `${GOTRUE_URL}/.well-known/jwks.json`. */
+  readonly jwksUrl: string;
   readonly gotrueUrl: string;
   readonly serviceRoleKey: string | undefined;
   readonly publicOrigin: string;
   readonly googleClientId: string;
   readonly googleClientSecret: string;
-  /** 32 raw bytes. */
+  /** 32 raw bytes: AES-256-GCM key for Google refresh tokens. */
   readonly tokenEncKey: Buffer;
+  /** 32 raw bytes: HMAC key for signed cookies (Turnstile pass). */
+  readonly cookieSecret: Buffer;
   readonly turnstileSecret: string;
   readonly turnstileDisabled: boolean;
   /** Request header that carries the real client IP (set by Cloudflare). */
@@ -53,8 +57,10 @@ export function loadConfig(env: Env = process.env): Config {
   const key = keyB64 ? decodeKey(keyB64) : null;
   if (keyB64 && !key) problems.push('TOKEN_ENC_KEY must be 32 bytes, base64 encoded (openssl rand -base64 32)');
 
-  const jwtSecret = req(env, 'SUPABASE_JWT_SECRET', problems);
-  if (jwtSecret && jwtSecret.length < 32) problems.push('SUPABASE_JWT_SECRET must be at least 32 characters');
+  const cookieB64 = req(env, 'COOKIE_SECRET', problems);
+  const cookieKey = cookieB64 ? decodeKey(cookieB64) : null;
+  if (cookieB64 && !cookieKey) problems.push('COOKIE_SECRET must be 32 bytes, base64 encoded (openssl rand -base64 32)');
+  if (key && cookieKey && key.equals(cookieKey)) problems.push('COOKIE_SECRET must differ from TOKEN_ENC_KEY');
 
   const publicOrigin = req(env, 'PUBLIC_ORIGIN', problems).replace(/\/+$/, '');
   if (publicOrigin) {
@@ -78,14 +84,15 @@ export function loadConfig(env: Env = process.env): Config {
     port,
     staticDir: env.STATIC_DIR ?? '../dist',
     databaseUrl: req(env, 'DATABASE_URL', problems),
-    jwtSecret,
-    jwtIssuer: env.SUPABASE_JWT_ISSUER || undefined,
+    jwtIssuer: (env.SUPABASE_JWT_ISSUER || `${publicOrigin}/auth/v1`).replace(/\/+$/, ''),
+    jwksUrl: env.SUPABASE_JWKS_URL || `${gotrueUrl}/.well-known/jwks.json`,
     gotrueUrl,
     serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || undefined,
     publicOrigin,
     googleClientId: req(env, 'GOOGLE_CLIENT_ID', problems),
     googleClientSecret: req(env, 'GOOGLE_CLIENT_SECRET', problems),
     tokenEncKey: key ?? Buffer.alloc(32),
+    cookieSecret: cookieKey ?? Buffer.alloc(32),
     turnstileSecret,
     turnstileDisabled,
     clientIpHeader: (env.CLIENT_IP_HEADER ?? 'cf-connecting-ip').toLowerCase(),
