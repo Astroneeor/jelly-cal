@@ -20,7 +20,7 @@ export function applyTheme(pref: ThemePref): void {
   const t = resolveTheme(pref);
   document.documentElement.dataset.theme = t;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#0b0e2a' : '#fbf6f1');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#111215' : '#f7f6f3');
 }
 
 /** Re-applies when the OS theme changes while the preference is 'system'. */

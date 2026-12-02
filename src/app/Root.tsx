@@ -69,7 +69,7 @@ export function Root() {
 
   return (
     <>
-      <Backdrop />
+      {route === '/' || route === '/signin' ? <Backdrop /> : null}
       {page}
     </>
   );
