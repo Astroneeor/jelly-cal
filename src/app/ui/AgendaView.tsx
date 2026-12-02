@@ -34,9 +34,9 @@ export function AgendaView({ store, onJellyOpen }: { store: Store; onJellyOpen: 
             <span className="ag-wd"><b>{relDay(d, today)}</b><span className="muted">{longDate(d).split(', ').slice(0, 1).join('')}</span></span>
           </header>
           <ul className="ag-list">
-            {evs.map((o) => {
+            {[...evs.map((o) => {
               const cal = calById.get(o.event.calendarId);
-              return (
+              return { ms: o.allDay ? -Infinity : o.startMs, el: (
                 <li key={o.key}>
                   <button type="button" className={`ag-item hue-${cal?.hue ?? 'lav'}`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); store.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }}>
                     <span className="ag-time mono">{o.allDay ? 'all day' : `${timeLabel(o.startMs, zone, prefs.hour12)}`}<small>{o.allDay ? '' : timeLabel(o.endMs, zone, prefs.hour12)}</small></span>
@@ -47,9 +47,8 @@ export function AgendaView({ store, onJellyOpen }: { store: Store; onJellyOpen: 
                     </span>
                   </button>
                 </li>
-              );
-            })}
-            {jelly.map(({ b, item }) => (
+              ) };
+            }), ...jelly.map(({ b, item }) => ({ ms: b.startMs, el: (
               <li key={b.taskId}>
                 <button type="button" className="ag-item jelly" onClick={(e) => onJellyOpen(item!, e.currentTarget.getBoundingClientRect())}>
                   <span className="ag-time mono">{timeLabel(b.startMs, zone, prefs.hour12)}<small>{durationLabel(item!.durationMin)}</small></span>
@@ -60,7 +59,7 @@ export function AgendaView({ store, onJellyOpen }: { store: Store; onJellyOpen: 
                   </span>
                 </button>
               </li>
-            ))}
+            ) }))].sort((a, b) => a.ms - b.ms).map((x) => x.el)}
           </ul>
         </section>
       ))}

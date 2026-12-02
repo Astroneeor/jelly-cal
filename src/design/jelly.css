@@ -7,6 +7,7 @@
 
 /* ------------------------------------------------------------------ fixed event */
 .ev {
+  container: ev / inline-size;
   --sx: 1; --sy: 1;
   position: absolute; display: block; padding: 3px; border-radius: 12px; border: none; text-align: left; overflow: hidden;
   background: linear-gradient(180deg, var(--h200), var(--h300));
@@ -29,7 +30,7 @@
 }
 .ev:hover { filter: saturate(1.08) brightness(1.02); box-shadow: 0 2px 4px color-mix(in srgb, var(--h700) 18%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--h700) 55%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 30%, transparent); }
 .ev:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
-.ev-title { padding-right: 14px; font-weight: 800; font-size: var(--fs-xs); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.ev-title { padding-right: 14px; font-weight: 800; font-size: var(--fs-xs); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: normal; word-break: normal; }
 .ev-time { font-family: var(--font-mono); font-size: 0.68rem; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev-meta { font-size: 0.68rem; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev.short .ev-in { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
@@ -184,4 +185,13 @@
   .liquid-in { animation: fade-in 160ms ease-out both !important; }
   .ev.dragging { transition: none !important; transform: none !important; }
   .jb.dragging { transform: none !important; }
+}
+
+/* Squeezed events (side by side in a narrow column): one clean line instead of broken words. */
+@container ev (max-width: 84px) {
+  .ev-title { display: block; white-space: nowrap; text-overflow: ellipsis; padding-right: 0; }
+  .ev-time, .ev-loc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@container ev (max-width: 120px) {
+  .ev.short .ev-time { display: none; }
 }

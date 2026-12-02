@@ -48,7 +48,7 @@ try {
       await shot(browser, { name: 'settings', path: '/settings', ...v, theme });
       await shot(browser, { name: 'connect', path: '/connect?mock=notconnected', ...v, theme });
       await shot(browser, { name: 'privacy', path: '/privacy', ...v, theme, signedIn: false });
-      await shot(browser, { name: 'editor', path: '/app', ...v, theme, prep: async (p) => { await p.locator('.ev').filter({ hasText: 'Design review' }).first().click(); } });
+      await shot(browser, { name: 'editor', path: '/app', ...v, theme, prep: async (p) => { const ev = p.locator('.ev').filter({ hasText: 'Design review' }).first(); await ev.evaluate((el) => el.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); const b = await ev.boundingBox(); await p.mouse.click(b.x + 12, b.y + 10); } });
       await shot(browser, { name: 'offline', path: '/app?mock=offline', ...v, theme });
       await shot(browser, { name: 'reconnect', path: '/app?mock=reconnect', ...v, theme });
     }

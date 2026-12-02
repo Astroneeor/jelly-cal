@@ -100,6 +100,7 @@ test.describe('calendar', () => {
     await editor.getByTestId('editor-save').click();
     await scrollGridTo(page, 5);
     const ev = page.locator('.ev', { hasText: 'Movable' });
+    await expect(ev).not.toHaveClass(/pending/); // saved, with a real id and etag
     await expect(ev).toHaveAttribute('aria-label', /06:00–07:00/);
     const b = (await ev.boundingBox())!;
     const h = await hourH(page);
@@ -122,6 +123,7 @@ test.describe('calendar', () => {
     await editor.getByTestId('editor-save').click();
     await scrollGridTo(page, 5);
     const ev = page.locator('.ev', { hasText: 'Stretchy' });
+    await expect(ev).not.toHaveClass(/pending/); // saved, with a real id and etag
     await ev.hover();
     const handle = ev.locator('.rz.bottom');
     const b = (await handle.boundingBox())!;
@@ -143,6 +145,7 @@ test.describe('calendar', () => {
     await editor.getByTestId('editor-save').click();
     await scrollGridTo(page, 5);
     const ev = page.locator('.ev', { hasText: 'Contested' }).first();
+    await expect(ev).not.toHaveClass(/pending/); // saved, with a real id and etag
     const b = (await ev.boundingBox())!;
     const h = await hourH(page);
     await drag(page, { x: b.x + b.width / 2, y: b.y + 10 }, { x: b.x + b.width / 2, y: b.y + 10 + h });

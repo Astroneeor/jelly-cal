@@ -107,7 +107,7 @@ export function MonthView({ store }: { store: Store }) {
                   <div className="mc-list">
                     {bars.map((it, li) => it ? (
                       <button type="button" key={it.occ.key} className={`chip-ev hue-${calById.get(it.occ.event.calendarId)?.hue ?? 'lav'} ${it.l ? 'l' : ''} ${it.r ? 'r' : ''} ${it.label ? '' : 'cont'}`} onPointerDown={(e) => press(e, it.occ)} aria-label={`${it.occ.event.title}, all day`}>
-                        <span className="t">{it.label ? it.occ.event.title : ' '}</span>
+                        <span className="t">{it.occ.event.title}</span>
                       </button>
                     ) : <div key={`g${li}`} className="lane-gap" />)}
                     {singles.map((o) => (
@@ -116,7 +116,7 @@ export function MonthView({ store }: { store: Store }) {
                         <span className="t">{o.event.title}</span>
                       </button>
                     ))}
-                    {hidden > 0 ? <button type="button" className="mc-more" onClick={() => store.goDate(d, 'day')}>+{hidden} more</button> : null}
+                    {hidden > 0 ? <button type="button" className="mc-more" onClick={() => store.goDate(d, 'day')}aria-label={`${hidden} more events`}>+{hidden}<span className="mc-more-word"> more</span></button> : null}
                   </div>
                 </div>
               );
