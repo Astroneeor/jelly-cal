@@ -5,19 +5,27 @@
  * drag its bottom edge resizes. Touch starts a drag after a long press, so normal swipes still scroll.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addDays, dayNum, dayStartMs, durationLabel, instantAt, localDateOf, minLabel, timeLabel, wallMinutes, weekdayShort } from '../../cal/dates';
 import { draftFromOccurrence, draftFromRange, snap, type MoveTarget } from '../../cal/editing';
 import { solveJellyDay, type JellyDay } from '../../cal/jelly';
-import { clip, layoutColumns, layoutMonthWeek } from '../../cal/layout';
+import { clip, layoutCascade, layoutMonthWeek } from '../../cal/layout';
 import type { Occurrence } from '../../cal/model';
 import { gutterLabel, zoneShort } from '../../cal/zones';
 import { ILock, IPin } from '../../design/icons';
-import { DragSquash, rippleIn, squash } from '../../design/spring';
+import { rippleIn } from '../../design/spring';
 import { solverTasks, type JellyItem } from '../logic';
 import type { Store } from '../store';
+import { anatomy } from './anatomy';
 import { jellyStyle, useJellyDrag } from './jellyDrag';
 
 const STEP = 15;
+/** Narrowest an event may get when overlaps split a column; below it they cascade instead. */
+const MIN_EV_PX = 54;
+/** From this column width on, overlapping events always share the width instead of cascading. */
+const WIDE_COL_PX = 400;
+/** Events are drawn at least this long (a 15-minute event keeps its true height). */
+const MIN_DRAW_MIN = 15;
 const hourH = (): number => {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--hour-h');
   return parseFloat(v) || 56;
@@ -40,12 +48,30 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
   const colsRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const ppm = useRef(56 / 60);
+  const ppm = useRef(60 / 60);
+  const [metrics, setMetrics] = useState({ colPx: 120, ppm: 1 });
+  const [tip, setTip] = useState<Tip | null>(null);
   const jd = useJellyDrag();
   const latest = useRef({ store, dates, drag });
   latest.current = { store, dates, drag };
 
   useLayoutEffect(() => { ppm.current = hourH() / 60; });
+
+  // Column width and hour height decide how much text each event can show and when overlaps cascade.
+  useLayoutEffect(() => {
+    const el = colsRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = { colPx: Math.round(el.getBoundingClientRect().width / Math.max(1, latest.current.dates.length)), ppm: hourH() / 60 };
+      setMetrics((m) => (m.colPx === next.colPx && m.ppm === next.ppm ? m : next));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [n]);
+  useEffect(() => { if (drag) setTip(null); }, [drag]);
 
   // Initial scroll: an hour or two before now, or the start of the working day.
   useLayoutEffect(() => {
@@ -54,7 +80,7 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
     const p = hourH() / 60;
     const nowMin = wallMinutes(Date.now(), zone);
     const startMin = Number(prefs.workStart.slice(0, 2)) * 60;
-    el.scrollTop = Math.max(0, (dates.includes(today) ? Math.min(nowMin - 90, startMin + 60) : startMin - 30) * p);
+    el.scrollTop = Math.max(0, (dates.includes(today) ? Math.min(nowMin - 90, startMin - 30) : startMin - 30) * p);
   }, [dates[0], n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The jelly drag layer asks us how a y coordinate maps to minutes.
@@ -92,7 +118,6 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
 
   // ---------------------------------------------------------------- pointer gestures
   const pending = useRef<{ id: number; x: number; y: number; started: boolean; touch: boolean; timer: number | null; spec: Spec; lx: number; ly: number; lt: number } | null>(null);
-  const squashRef = useRef<DragSquash | null>(null);
   const gridPos = (cx: number, cy: number) => {
     const r = colsRef.current!.getBoundingClientRect();
     const ds = latest.current.dates;
@@ -109,8 +134,6 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
       const p = pending.current;
       if (p?.timer) window.clearTimeout(p.timer);
       pending.current = null;
-      squashRef.current?.stop();
-      squashRef.current = null;
       document.body.classList.remove('is-dragging');
       setDrag(null);
     };
@@ -146,17 +169,8 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
       const z = s.zone;
       const g = gridPos(e.clientX, e.clientY);
       const spec = p.spec;
-      // squash and stretch from pointer speed
-      const now = performance.now();
-      const dt = Math.max(1, now - p.lt);
-      if (spec.kind === 'move') {
-        if (!squashRef.current) {
-          const el = colsRef.current?.parentElement?.querySelector<HTMLElement>('.ev.dragging');
-          if (el) squashRef.current = new DragSquash(el);
-        }
-        squashRef.current?.move((e.clientX - p.lx) / dt, (e.clientY - p.ly) / dt);
-      }
-      p.lx = e.clientX; p.ly = e.clientY; p.lt = now;
+      // events stay crisp while dragged (only jelly blocks squash)
+      p.lx = e.clientX; p.ly = e.clientY; p.lt = performance.now();
 
       if (spec.kind === 'create') {
         const b = Math.min(1440, Math.max(0, Math.round(g.min / STEP) * STEP));
@@ -214,17 +228,9 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
         return;
       }
       const final = d && d.kind !== 'create' ? d : null;
-      squashRef.current?.stop();
-      squashRef.current = null;
       end();
       if (!final) return;
       const target: MoveTarget = final.kind === 'move' ? final.to : { allDay: false, startMs: final.startMs, endMs: final.endMs };
-      // the jelly "boing" once the event has rendered where it landed
-      const id = spec.occ.event.id;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(id)}"]`);
-        if (el) squash(el, final.kind === 'move' ? 0.14 : 0.08);
-      }));
       if (!sameTarget(spec.occ, target)) void s.moveEvent(spec.occ, target);
     }
     const press = (e: React.PointerEvent, spec: Spec) => {
@@ -284,7 +290,7 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
           })}
         </div>
         <div className="tg-allday" style={{ ['--lanes' as string]: allDayLanes }}>
-          <div className="tg-allday-label">all day</div>
+          <div className="tg-allday-label">{allDayLanes ? 'All-day' : ''}</div>
           <div className="tg-allday-cols">
             {allDayRows.map((row, i) => (
               <div className="tg-allday-cell" key={row.date} data-allday-date={row.date}>
@@ -304,13 +310,16 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
           <div className="tg-gutters">
             {[...zones, zone].map((z) => (
               <div className="tg-gutter" key={z} aria-hidden={z !== zone}>
+                {z === zone && dates.includes(today) ? <span className="now-label" style={{ top: `calc(var(--hour-h) * ${nowMin / 60})` }} aria-hidden="true">{timeLabel(nowMs, zone, prefs.hour12)}</span> : null}
                 {HOURS.slice(1).map((hr) => {
+                  if (z === zone && dates.includes(today) && Math.abs(hr * 60 - nowMin) < 14) return null;
                   const lbl = z === zone ? { text: minLabel(hr * 60, prefs.hour12), dayShift: 0 } : gutterLabel(dates[0]!, hr * 60, zone, z, prefs.hour12);
                   return <span key={hr} className="hr mono" style={{ top: `calc(var(--hour-h) * ${hr})` }}>{lbl.text}{lbl.dayShift ? <sup>{lbl.dayShift > 0 ? '+1' : '−1'}</sup> : null}</span>;
                 })}
               </div>
             ))}
           </div>
+          {dates.includes(today) && n > 1 ? <div className="now-across" style={{ top: `calc(var(--hour-h) * ${nowMin / 60})` }} aria-hidden="true" /> : null}
           <div className="tg-cols" ref={colsRef} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('tg-col')) h.press(e, { kind: 'create' }); }}>
             {dates.map((d, i) => {
               const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
@@ -321,13 +330,38 @@ export function TimeGrid({ store, onJellyOpen }: { store: Store; onJellyOpen: (i
                   onPress={(e, spec) => h.press(e, spec)} onJellyOpen={onJellyOpen}
                   jellyDrop={jdrop && jdrop.date === d ? jdrop.min : null} jellyDragKey={jd.drag?.item.key ?? null} jellyDropLen={jd.drag?.item.durationMin ?? 0}
                   calHue={(id) => calById.get(id)?.hue ?? 'lav'} readOnly={readOnly}
+                  colPx={metrics.colPx} ppm={metrics.ppm} onTip={setTip}
                 />
               );
             })}
           </div>
         </div>
       </div>
+      {tip ? <EventTip tip={tip} store={store} /> : null}
     </div>
+  );
+}
+
+interface Tip { key: string; rect: { left: number; right: number; top: number; bottom: number } }
+
+/** Full title, time, calendar and place of an event, shown on hover (after a short pause) and on keyboard focus. */
+function EventTip({ tip, store }: { tip: Tip; store: Store }) {
+  const o = store.occurrences.find((x) => x.key === tip.key);
+  if (!o || typeof document === 'undefined') return null;
+  const cal = store.calById.get(o.event.calendarId);
+  const W = 260;
+  const vw = window.innerWidth;
+  const left = tip.rect.right + 8 + W <= vw - 8 ? tip.rect.right + 8 : Math.max(8, tip.rect.left - 8 - W);
+  const top = Math.max(8, Math.min(tip.rect.top, window.innerHeight - 140));
+  const time = o.allDay ? 'All day' : `${timeLabel(o.startMs, store.zone, store.prefs.hour12)} – ${timeLabel(o.endMs, store.zone, store.prefs.hour12)} · ${durationLabel(Math.round((o.endMs - o.startMs) / 60_000))}`;
+  return createPortal(
+    <div className={`ev-tip hue-${cal?.hue ?? 'lav'}`} role="tooltip" style={{ left, top, width: W }} data-testid="event-tip">
+      <b className="ev-tip-title">{o.event.title || '(No title)'}</b>
+      <span className="ev-tip-time">{time}</span>
+      {o.event.location ? <span className="ev-tip-meta">{o.event.location}</span> : null}
+      <span className="ev-tip-cal"><i aria-hidden="true" />{cal?.name ?? 'Calendar'}{cal?.readOnly || o.event.readOnly ? ' · read-only' : ''}</span>
+    </div>,
+    document.body,
   );
 }
 
@@ -342,7 +376,7 @@ function AllDayChip({ it, store, onPress, span, dragging }: { it: { occ: Occurre
   const ro = !!store.calById.get(it.occ.event.calendarId)?.readOnly;
   return (
     <button
-      type="button" className={`chip-ev hue-${hue} ${it.l ? 'l' : ''} ${dragging ? 'is-drag' : ''}`} style={{ width: `calc(${span * 100}% + ${(span - 1) * 1}px - 6px)` }}
+      type="button" className={`chip-ev hue-${hue} ${it.l ? 'l' : ''} ${dragging ? 'is-drag' : ''}`} title={it.occ.event.title} style={{ width: `calc(${span * 100}% + ${(span - 1) * 1}px - 6px)` }}
       onPointerDown={(e) => onPress(e, e.currentTarget)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); store.openEdit(it.occ, draftFromOccurrence(it.occ, store.zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } }}
       aria-label={`${it.occ.event.title}, all day, ${store.calById.get(it.occ.event.calendarId)?.name ?? ''}${ro ? ', read-only' : ''}`}
@@ -357,16 +391,37 @@ interface ColProps {
   date: string; idx: number; store: Store; segs: Seg[]; jelly: JellyDay | undefined; isToday: boolean; weekend: boolean; workA: number; workB: number; nowMin: number;
   dragKey: string | null; drag: Drag | null; onPress: (e: React.PointerEvent, spec: Spec) => void; onJellyOpen: (item: JellyItem, rect: DOMRect) => void;
   jellyDrop: number | null; jellyDragKey: string | null; jellyDropLen: number; calHue: (id: string) => string; readOnly: boolean;
+  colPx: number; ppm: number; onTip: (t: Tip | null) => void;
 }
 
 const DayColumn = memo(function DayColumn(p: ColProps) {
   const { date, store, segs, jelly, isToday, workA, workB, nowMin, dragKey, drag, idx } = p;
   const zone = store.zone;
   const placed = useMemo(() => {
-    const lay = layoutColumns(segs.map((s) => ({ id: s.occ.key, start: s.startMin, end: s.endMin })));
+    // A wide column (day view) has room to put every overlap side by side; narrower ones cascade later starts.
+    const cascadeMin = p.colPx >= WIDE_COL_PX ? Infinity : 30;
+    const lay = layoutCascade(segs.map((s) => ({ id: s.occ.key, start: s.startMin, end: Math.max(s.endMin, s.startMin + MIN_DRAW_MIN) })), { colPx: p.colPx, minPx: MIN_EV_PX, minLen: MIN_DRAW_MIN, cascadeMin });
     const byId = new Map(lay.map((l) => [l.id, l]));
-    return segs.map((s) => ({ s, l: byId.get(s.occ.key)! }));
-  }, [segs]);
+    const rows = segs.map((s) => ({ s, l: byId.get(s.occ.key)! }));
+    // How much of each event stays uncovered by events cascading over it: its text is fitted to that, not its full length.
+    return rows.map((r) => {
+      const end = Math.max(r.s.endMin, r.s.startMin + MIN_DRAW_MIN);
+      let visible = end - r.s.startMin;
+      for (const o of rows) {
+        if (o === r || o.l.indent <= r.l.indent || o.s.startMin <= r.s.startMin || o.s.startMin >= end) continue;
+        if (o.l.col >= r.l.col + r.l.span || o.l.col + o.l.span <= r.l.col) continue;
+        visible = Math.min(visible, o.s.startMin - r.s.startMin);
+      }
+      return { ...r, visible };
+    });
+  }, [segs, p.colPx]);
+  const tipTimer = useRef<number | null>(null);
+  const tipOff = () => { if (tipTimer.current) window.clearTimeout(tipTimer.current); tipTimer.current = null; p.onTip(null); };
+  const tipOn = (key: string, el: HTMLElement, delay: number) => {
+    if (tipTimer.current) window.clearTimeout(tipTimer.current);
+    tipTimer.current = window.setTimeout(() => { const r = el.getBoundingClientRect(); p.onTip({ key, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }); }, delay);
+  };
+  useEffect(() => () => { if (tipTimer.current) window.clearTimeout(tipTimer.current); }, []);
 
   // FLIP ripple for jelly blocks whose place changed
   const prev = useRef(new Map<string, number>());
@@ -393,34 +448,60 @@ const DayColumn = memo(function DayColumn(p: ColProps) {
 
   return (
     <div className={`tg-col ${isToday ? 'today' : ''} ${p.weekend ? 'weekend' : ''}`} data-col-date={date} style={{ ['--work-a' as string]: workA, ['--work-b' as string]: workB }}>
-      {placed.map(({ s, l }) => {
+      {placed.map(({ s, l, visible }) => {
         const o = s.occ;
         const len = s.endMin - s.startMin;
+        const drawn = Math.max(len, MIN_DRAW_MIN);
         const hue = p.calHue(o.event.calendarId);
         const cal = store.calById.get(o.event.calendarId);
         const ro = !!o.event.readOnly || !!cal?.readOnly;
         const isDrag = dragKey === o.key;
-        const cls = len < 30 ? 'tiny short' : len < 50 ? 'short' : '';
         const title = o.event.title || '(No title)';
-        const time = `${timeLabel(o.startMs, zone, store.prefs.hour12)}–${timeLabel(o.endMs, zone, store.prefs.hour12)}`;
+        const start = timeLabel(o.startMs, zone, store.prefs.hour12);
+        const time = `${start}–${timeLabel(o.endMs, zone, store.prefs.hour12)}`;
+        const a = anatomy(visible * p.ppm - 1, visible < drawn ? visible : len, !!o.event.location);
+        // overlap geometry: share of the column, plus an indent when it cascades over an earlier event
+        const colW = (p.colPx * l.span) / l.cols;
+        const step = l.depth ? Math.max(8, Math.min(18, (colW - 72) / l.depth)) : 0;
+        const inset = l.indent * step;
+        const narrow = colW - inset - 3 < 72;
+        const lock = ro ? <ILock className="ev-lock" aria-hidden="true" /> : null;
         return (
           <div
             key={o.key} role="button" tabIndex={0}
-            className={`ev hue-${hue} ${cls} ${ro ? 'readonly' : ''} ${isDrag ? 'dragging' : ''} ${store.selected === o.key ? 'selected' : ''} ${o.event.id.startsWith('temp-') ? 'pending' : ''}`}
-            style={{ top: `calc(var(--hour-h) * ${s.startMin / 60})`, height: `calc(var(--hour-h) * ${Math.max(len, 18) / 60} - 2px)`, left: `calc(${(l.col / l.cols) * 100}% + 2px)`, width: `calc(${(l.span / l.cols) * 100}% - ${l.col + l.span < l.cols ? 3 : 6}px)` }}
+            className={`ev hue-${hue} m-${a.mode} ${a.xs ? 'xs' : ''} ${narrow ? 'narrow' : ''} ${l.indent ? 'stacked' : ''} ${ro ? 'readonly' : ''} ${isDrag ? 'dragging' : ''} ${store.selected === o.key ? 'selected' : ''} ${o.event.id.startsWith('temp-') ? 'pending' : ''}`}
+            style={{
+              top: `calc(var(--hour-h) * ${s.startMin / 60})`, height: `calc(var(--hour-h) * ${drawn / 60} - 1px)`,
+              left: `calc(${(l.col / l.cols) * 100}% + ${inset + 1}px)`, width: `calc(${(l.span / l.cols) * 100}% - ${inset + (l.col + l.span < l.cols ? 2 : 5)}px)`,
+              zIndex: 2 + l.indent, ['--clamp' as string]: a.clamp,
+            }}
             data-event-id={o.event.id}
             aria-label={`${title}, ${time}, ${cal?.name ?? 'calendar'}${ro ? ', read-only' : ''}${o.event.recurringEventId ? ', repeats' : ''}`}
-            onPointerDown={(e) => p.onPress(e, { kind: 'move', occ: store.occurrences.find((x) => x.key === o.key) ?? o, idx, el: e.currentTarget })}
+            onPointerDown={(e) => { tipOff(); p.onPress(e, { kind: 'move', occ: store.occurrences.find((x) => x.key === o.key) ?? o, idx, el: e.currentTarget }); }}
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !drag) tipOn(o.key, e.currentTarget, 450); }}
+            onPointerLeave={tipOff}
+            onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) tipOn(o.key, e.currentTarget, 0); }}
+            onBlur={tipOff}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); store.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }
+              if (e.key === 'Escape') tipOff();
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tipOff(); const r = e.currentTarget.getBoundingClientRect(); store.openEdit(o, draftFromOccurrence(o, zone), { left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }
               if ((e.key === 'Delete' || e.key === 'Backspace') && !ro) { e.preventDefault(); void store.deleteEvent(o); }
             }}
           >
-            <div className="ev-in">
-              <span className="ev-title">{ro ? <ILock className="ev-lock" /> : null}{title}</span>
-              {len >= 45 ? <span className="ev-time">{time}</span> : null}
-              {len >= 90 && o.event.location ? <span className="ev-meta">{o.event.location}</span> : null}
-            </div>
+            {a.mode === 'stack' ? (
+              <>
+                <span className="ev-title">{lock}{title}</span>
+                <span className="ev-time">{time}</span>
+                {a.meta ? <span className="ev-meta">{o.event.location}</span> : null}
+              </>
+            ) : a.mode === 'flow' ? (
+              <span className="ev-title">{lock}{title} <span className="ev-tm">{start}</span></span>
+            ) : (
+              <>
+                <span className="ev-title">{lock}{title}</span>
+                <span className="ev-tm">{start}</span>
+              </>
+            )}
             {!ro && s.last && !p.readOnly ? <span className="rz bottom" onPointerDown={(e) => p.onPress(e, { kind: 'resize', occ: store.occurrences.find((x) => x.key === o.key) ?? o, idx, el: e.currentTarget.parentElement! })} /> : null}
           </div>
         );
@@ -432,18 +513,26 @@ const DayColumn = memo(function DayColumn(p: ColProps) {
         const top = wallMinutes(b.startMs, zone);
         const len = (b.endMs - b.startMs) / 60_000;
         const dragging = p.jellyDragKey === b.taskId;
+        const ja = anatomy(len * p.ppm - 8, len);
         return (
           <div
             key={b.taskId} role="button" tabIndex={0} data-jelly-key={b.taskId}
             ref={(el) => { if (el) blockRefs.current.set(b.taskId, el); else blockRefs.current.delete(b.taskId); }}
-            className={`jb in-grid ${len >= 50 ? 'tall' : ''} ${b.pinned ? 'pinned' : ''} ${dragging ? 'lifted' : ''}`}
-            style={{ ...jellyStyle(b.taskId), top: `calc(var(--hour-h) * ${top / 60} + 2px)`, height: `calc(var(--hour-h) * ${len / 60} - 4px)` }}
+            className={`jb in-grid m-${ja.mode} ${ja.mode !== 'row' ? 'tall' : ''} ${ja.xs ? 'xs' : ''} ${b.pinned ? 'pinned' : ''} ${dragging ? 'lifted' : ''}`}
+            style={{ ...jellyStyle(b.taskId), top: `calc(var(--hour-h) * ${top / 60} + 2px)`, height: `calc(var(--hour-h) * ${len / 60} - 4px)`, ['--clamp' as string]: Math.min(3, ja.clamp) }}
             aria-label={`Jelly block: ${item.title}, ${durationLabel(item.durationMin)}, around ${timeLabel(b.startMs, zone, store.prefs.hour12)}${b.pinned ? ', held at this time' : ''}. Press Enter to edit.`}
             onPointerDown={(e) => { const el = e.currentTarget; pressJelly(e, item, () => p.onJellyOpen(item, el.getBoundingClientRect())); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onJellyOpen(item, e.currentTarget.getBoundingClientRect()); } }}
           >
-            <span className="jb-title">{item.title}</span>
-            <span className="jb-dur">{durationLabel(item.durationMin)}</span>
+            <span className="jb-bead" aria-hidden="true" />
+            {ja.mode === 'flow' ? (
+              <span className="jb-title">{item.title} <span className="jb-dur">{durationLabel(item.durationMin)}</span></span>
+            ) : (
+              <>
+                <span className="jb-title">{item.title}</span>
+                <span className="jb-dur">{durationLabel(item.durationMin)}</span>
+              </>
+            )}
             {b.pinned ? <IPin className="jb-icon jb-pin" /> : null}
           </div>
         );

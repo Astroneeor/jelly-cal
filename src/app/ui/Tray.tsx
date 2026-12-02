@@ -21,7 +21,7 @@ export function Tray({ store, onOpen, onClose, sheet = false }: { store: Store; 
     if (!text.trim()) return;
     if (await store.quickJelly(text, focus)) {
       setText('');
-      requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>('.tray-day .tray-item:last-child'); if (el) squash(el, 0.22, 'bottom'); });
+      requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>('.tray-day .tray-item:last-child'); if (el) squash(el, 0.12, 'bottom'); });
     }
   };
 

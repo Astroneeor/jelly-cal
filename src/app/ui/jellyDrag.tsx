@@ -31,7 +31,11 @@ export const useJellyDrag = (): Ctx => {
 
 export const jellyStyle = (key: string): React.CSSProperties => {
   const [a, b] = jellyHues(key);
-  return { ['--ja' as string]: `var(--${a}-200)`, ['--jb' as string]: `var(--${b}-300)`, ['--jk' as string]: `var(--${a}-900)`, ['--jga' as string]: `var(--${a}-300)`, ['--jgb' as string]: `var(--${b}-300)` };
+  // fills are theme-aware tints (AA-checked with --ev-ink); the bead and the border use the saturated hues
+  return {
+    ['--ja' as string]: `var(--${a}-jelly)`, ['--jb' as string]: `var(--${b}-jelly)`, ['--jbar' as string]: `var(--${a}-bar)`,
+    ['--jdot-a' as string]: `var(--${a}-300)`, ['--jdot-b' as string]: `var(--${b}-300)`, ['--jga' as string]: `var(--${a}-300)`, ['--jgb' as string]: `var(--${b}-300)`,
+  };
 };
 
 export function JellyDragProvider({ children, onDrop, disabled }: { children: React.ReactNode; onDrop: (item: JellyItem, target: Exclude<JellyDropTarget, null>) => void; disabled: boolean }) {
@@ -119,7 +123,7 @@ export function JellyDragProvider({ children, onDrop, disabled }: { children: Re
         // land with a boing once the block has rendered in its new place
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const el = document.querySelector<HTMLElement>(`[data-jelly-key="${CSS.escape(item.key)}"]`);
-          if (el) squash(el, 0.2, 'bottom');
+          if (el) squash(el, 0.12, 'bottom');
         }));
       }
     }
@@ -158,6 +162,7 @@ export function JellyDragProvider({ children, onDrop, disabled }: { children: Re
       {drag && createPortal(
         <div className="jelly-ghost-wrap" aria-hidden="true">
           <div ref={ghost} className="jb dragging jelly-ghost" style={{ ...jellyStyle(drag.item.key), width: engine.ghostWidth() }}>
+            <span className="jb-bead" />
             <span className="jb-title">{drag.item.title}</span>
             <span className="jb-dur">{durationLabel(drag.item.durationMin)}</span>
           </div>
