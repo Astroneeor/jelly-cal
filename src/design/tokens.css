@@ -1,0 +1,147 @@
+/*
+ * Jellytime design tokens.
+ * Six pastel hues taken from the references (mint cube, peach/coral flame, bubblegum, lavender, sky, butter).
+ * Light = cream/lilac paper with deep plum-navy ink. Dark = deep indigo-navy water, the same hues as soft glows on glass.
+ * Every hue has a 50..900 ramp; text on a hue always uses its 900 (light) or 50/100 (dark), so it passes AA.
+ */
+:root {
+  /* hue ramps */
+  --mint-50: #effcf6; --mint-100: #d9f7ea; --mint-200: #b5efd6; --mint-300: #86e1bc; --mint-500: #2db37f; --mint-700: #1b7a57; --mint-900: #0d3f2d;
+  --peach-50: #fff4ee; --peach-100: #ffe6da; --peach-200: #ffcdb8; --peach-300: #ffae8e; --peach-500: #f5774f; --peach-700: #b4492a; --peach-900: #5a2111;
+  --pink-50: #fff1f7; --pink-100: #ffe0ee; --pink-200: #ffc2dd; --pink-300: #ff9cc7; --pink-500: #ec5a9c; --pink-700: #ad2e69; --pink-900: #561333;
+  --lav-50: #f5f1ff; --lav-100: #eae2ff; --lav-200: #d6c8ff; --lav-300: #bca6ff; --lav-500: #8c6cf2; --lav-700: #5b3fc0; --lav-900: #2c1d66;
+  --sky-50: #eef8ff; --sky-100: #daefff; --sky-200: #b6deff; --sky-300: #88c8ff; --sky-500: #3b9bea; --sky-700: #1f68ab; --sky-900: #0f3456;
+  --butter-50: #fffbeb; --butter-100: #fff4cc; --butter-200: #ffe89a; --butter-300: #ffd95e; --butter-500: #e5ae13; --butter-700: #946c00; --butter-900: #4a3600;
+
+  /* type */
+  --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --font-body: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --fs-2xs: 0.6875rem; /* 11 */
+  --fs-xs: 0.75rem; /* 12 */
+  --fs-sm: 0.8125rem; /* 13 */
+  --fs-md: 0.9375rem; /* 15 */
+  --fs-lg: 1.125rem; /* 18 */
+  --fs-xl: 1.375rem; /* 22 */
+  --fs-2xl: 1.75rem; /* 28 */
+  --fs-3xl: 2.25rem; /* 36 */
+  --fs-4xl: clamp(2.5rem, 2rem + 2.6vw, 4.25rem); /* hero */
+  --lh-tight: 1.15;
+  --lh-snug: 1.3;
+  --lh-body: 1.5;
+
+  /* space (4 px base) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
+
+  /* radii: everything is soft */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-pill: 999px;
+  /* the wobbly radius of a flexible jelly block */
+  --r-jelly: 16px 20px 15px 22px / 20px 15px 22px 16px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-liquid: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 120ms; --t-base: 200ms; --t-slow: 320ms; --t-liquid: 460ms;
+
+  /* layout */
+  --hour-h: 56px;
+  --gutter-w: 60px;
+  --topbar-h: 64px;
+  --tabbar-h: 68px;
+  --sidebar-w: 268px;
+  --tray-w: 300px;
+
+  color-scheme: light;
+
+  /* light theme surfaces */
+  --bg: #fbf6ef;
+  --bg-grad: radial-gradient(120% 90% at 0% 0%, #fff6ea 0%, transparent 60%), radial-gradient(110% 90% at 100% 0%, #f1eaff 0%, transparent 55%), radial-gradient(120% 100% at 50% 110%, #ffeef6 0%, transparent 60%), #fbf6f1;
+  --ink: #261c4a;
+  --ink-2: #554a7a;
+  --ink-3: #7c729f; /* large text and icons only */
+  --line: rgba(38, 28, 74, 0.09);
+  --line-2: rgba(38, 28, 74, 0.05);
+  --line-strong: rgba(38, 28, 74, 0.16);
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-2: rgba(255, 255, 255, 0.78);
+  --glass-solid: #fffdfb;
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --glass-blur: 18px;
+  --field: rgba(255, 255, 255, 0.85);
+  --field-line: rgba(38, 28, 74, 0.14);
+  --hover: rgba(108, 82, 196, 0.07);
+  --press: rgba(108, 82, 196, 0.12);
+  --accent: var(--lav-500);
+  --accent-strong: #6a4ad8;
+  --accent-ink: #ffffff;
+  --accent-soft: var(--lav-100);
+  --accent-grad: linear-gradient(135deg, #9b7cff 0%, #ee6fae 100%);
+  --focus: #6a4ad8;
+  --now: #f0577f;
+  --now-glow: rgba(240, 87, 127, 0.45);
+  --danger: #c23a5b;
+  --danger-soft: #ffe3ea;
+  --ok: var(--mint-700);
+  --warn-soft: var(--butter-100);
+  --warn-ink: var(--butter-900);
+  --offhours: rgba(124, 104, 190, 0.045);
+  --weekend: rgba(255, 160, 200, 0.05);
+  --sh-1: 0 1px 2px rgba(48, 30, 110, 0.05), 0 3px 10px rgba(48, 30, 110, 0.05);
+  --sh-2: 0 2px 6px rgba(48, 30, 110, 0.05), 0 12px 32px rgba(70, 45, 150, 0.1);
+  --sh-3: 0 8px 24px rgba(48, 30, 110, 0.1), 0 32px 80px rgba(70, 45, 150, 0.2);
+  --blob-a: 0.5;
+  --dots: rgba(90, 70, 170, 0.12);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0e2a;
+  --bg-grad: radial-gradient(120% 80% at 10% -10%, #1b2360 0%, transparent 55%), radial-gradient(90% 70% at 100% 0%, #2a1b5c 0%, transparent 55%), radial-gradient(120% 90% at 50% 120%, #0f2a55 0%, transparent 60%), #0b0e2a;
+  --ink: #f2eeff;
+  --ink-2: #bdb6e4;
+  --ink-3: #8f88bd;
+  --line: rgba(196, 186, 255, 0.1);
+  --line-2: rgba(196, 186, 255, 0.055);
+  --line-strong: rgba(196, 186, 255, 0.2);
+  --glass: rgba(26, 31, 78, 0.55);
+  --glass-2: rgba(32, 38, 92, 0.78);
+  --glass-solid: #181d4c;
+  --glass-edge: rgba(190, 180, 255, 0.14);
+  --field: rgba(14, 18, 52, 0.6);
+  --field-line: rgba(196, 186, 255, 0.18);
+  --hover: rgba(188, 166, 255, 0.08);
+  --press: rgba(188, 166, 255, 0.14);
+  --accent: var(--lav-300);
+  --accent-strong: #c5b2ff;
+  --accent-ink: #1a1240;
+  --accent-soft: rgba(188, 166, 255, 0.16);
+  --accent-grad: linear-gradient(135deg, #b39bff 0%, #ff8fc4 100%);
+  --focus: #d2c4ff;
+  --now: #ff7fa3;
+  --now-glow: rgba(255, 127, 163, 0.65);
+  --danger: #ff8aa5;
+  --danger-soft: rgba(255, 110, 145, 0.14);
+  --ok: var(--mint-300);
+  --warn-soft: rgba(255, 217, 94, 0.13);
+  --warn-ink: var(--butter-200);
+  --offhours: rgba(0, 0, 20, 0.16);
+  --weekend: rgba(255, 156, 199, 0.025);
+  --sh-1: 0 1px 2px rgba(0, 0, 10, 0.3), 0 4px 14px rgba(0, 0, 20, 0.25);
+  --sh-2: 0 2px 8px rgba(0, 0, 10, 0.3), 0 16px 40px rgba(0, 0, 30, 0.4);
+  --sh-3: 0 10px 30px rgba(0, 0, 10, 0.4), 0 40px 100px rgba(0, 0, 30, 0.55);
+  --blob-a: 0.42;
+  --dots: rgba(190, 210, 255, 0.22);
+}
+
+/* hue scopes: anything coloured by a calendar or jelly hue sets one of these and reads --h* */
+.hue-mint { --h50: var(--mint-50); --h100: var(--mint-100); --h200: var(--mint-200); --h300: var(--mint-300); --h500: var(--mint-500); --h700: var(--mint-700); --h900: var(--mint-900); }
+.hue-peach { --h50: var(--peach-50); --h100: var(--peach-100); --h200: var(--peach-200); --h300: var(--peach-300); --h500: var(--peach-500); --h700: var(--peach-700); --h900: var(--peach-900); }
+.hue-pink { --h50: var(--pink-50); --h100: var(--pink-100); --h200: var(--pink-200); --h300: var(--pink-300); --h500: var(--pink-500); --h700: var(--pink-700); --h900: var(--pink-900); }
+.hue-lav { --h50: var(--lav-50); --h100: var(--lav-100); --h200: var(--lav-200); --h300: var(--lav-300); --h500: var(--lav-500); --h700: var(--lav-700); --h900: var(--lav-900); }
+.hue-sky { --h50: var(--sky-50); --h100: var(--sky-100); --h200: var(--sky-200); --h300: var(--sky-300); --h500: var(--sky-500); --h700: var(--sky-700); --h900: var(--sky-900); }
+.hue-butter { --h50: var(--butter-50); --h100: var(--butter-100); --h200: var(--butter-200); --h300: var(--butter-300); --h500: var(--butter-500); --h700: var(--butter-700); --h900: var(--butter-900); }
+
+@media (max-width: 640px) {
+  :root { --hour-h: 52px; --gutter-w: 48px; --topbar-h: 56px; }
+}

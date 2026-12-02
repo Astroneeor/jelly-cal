@@ -1,0 +1,187 @@
+/*
+ * The jelly material.
+ *  .ev  fixed events: a jelly cube seen from the front. A coloured rim, a lighter inner panel, a glossy highlight.
+ *  .jb  flexible jelly blocks: translucent two-tone gel with a wobbly radius, bubbles and a bigger highlight. Squishier.
+ * Both read their colours from a hue scope (.hue-*) or the --ja/--jb/--jk variables.
+ */
+
+/* ------------------------------------------------------------------ fixed event */
+.ev {
+  --sx: 1; --sy: 1;
+  position: absolute; display: block; padding: 3px; border-radius: 12px; border: none; text-align: left; overflow: hidden;
+  background: linear-gradient(180deg, var(--h200), var(--h300));
+  color: var(--h900);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--h700) 18%, transparent), 0 6px 14px -8px color-mix(in srgb, var(--h700) 45%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 30%, transparent);
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transform-origin: 50% 0;
+  transition: box-shadow var(--t-base), filter var(--t-base);
+}
+.ev-in {
+  position: relative; height: 100%; border-radius: 9px; padding: 3px 8px 4px; overflow: hidden;
+  background: linear-gradient(180deg, var(--h50) 0%, var(--h100) 100%);
+  display: flex; flex-direction: column; gap: 1px;
+}
+/* glossy highlight: a short pill and a dot, like light on a jelly cube */
+.ev::after {
+  content: ''; position: absolute; top: 6px; right: 7px; width: 12px; height: 4px; border-radius: 4px;
+  background: rgba(255, 255, 255, 0.95); box-shadow: -7px 5px 0 -0.5px rgba(255, 255, 255, 0.8);
+  transform: rotate(-12deg); pointer-events: none; opacity: 0.9;
+}
+.ev:hover { filter: saturate(1.08) brightness(1.02); box-shadow: 0 2px 4px color-mix(in srgb, var(--h700) 18%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--h700) 55%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 30%, transparent); }
+.ev:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+.ev-title { padding-right: 14px; font-weight: 800; font-size: var(--fs-xs); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; word-break: break-word; }
+.ev-time { font-family: var(--font-mono); font-size: 0.68rem; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-meta { font-size: 0.68rem; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev.short .ev-in { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
+.ev.short .ev-title { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.ev.short::after { top: 50%; margin-top: -2px; box-shadow: none; }
+.ev.tiny { padding: 2px; border-radius: 8px; }
+.ev.tiny .ev-in { border-radius: 6px; }
+.ev.tiny::after { display: none; }
+.ev.readonly .ev-in { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--h300) 22%, transparent) 6px 8px), linear-gradient(180deg, var(--h50), var(--h100)); }
+.ev.readonly { cursor: default; }
+.ev.selected { box-shadow: 0 0 0 2.5px var(--glass-solid), 0 0 0 5px var(--h500), 0 10px 24px -8px color-mix(in srgb, var(--h700) 60%, transparent); z-index: 4; }
+.ev.pending { opacity: 0.7; }
+.ev.dragging {
+  z-index: 20; cursor: grabbing; transform: scale(var(--sx), var(--sy));
+  box-shadow: 0 18px 40px -12px color-mix(in srgb, var(--h700) 60%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 30%, transparent);
+  transition: top 150ms var(--ease-liquid), height 150ms var(--ease-liquid), left 150ms var(--ease-liquid), width 150ms var(--ease-liquid), box-shadow var(--t-base);
+}
+.ev.ghost-origin { opacity: 0.35; filter: saturate(0.6); }
+.ev .rz { position: absolute; left: 0; right: 0; height: 10px; cursor: ns-resize; z-index: 2; touch-action: none; }
+.ev .rz.top { top: -2px; }
+.ev .rz.bottom { bottom: -2px; }
+.ev .rz.bottom::before { content: ''; position: absolute; left: 50%; bottom: 4px; width: 22px; height: 3px; margin-left: -11px; border-radius: 3px; background: color-mix(in srgb, var(--h700) 45%, transparent); opacity: 0; transition: opacity var(--t-base); }
+.ev:hover .rz.bottom::before, .ev.dragging .rz.bottom::before { opacity: 1; }
+
+:root[data-theme='dark'] .ev {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--h300) 62%, transparent), color-mix(in srgb, var(--h500) 50%, transparent));
+  color: var(--h50);
+  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--h300) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+:root[data-theme='dark'] .ev-in { background: linear-gradient(180deg, color-mix(in srgb, var(--h300) 20%, #151a4e), color-mix(in srgb, var(--h300) 12%, #11153f)); }
+:root[data-theme='dark'] .ev::after { background: rgba(255, 255, 255, 0.7); box-shadow: -7px 5px 0 -0.5px rgba(255, 255, 255, 0.45); }
+:root[data-theme='dark'] .ev:hover { box-shadow: 0 0 26px -6px color-mix(in srgb, var(--h300) 90%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+:root[data-theme='dark'] .ev.readonly .ev-in { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--h300) 10%, transparent) 6px 8px), linear-gradient(180deg, color-mix(in srgb, var(--h300) 18%, #151a4e), color-mix(in srgb, var(--h300) 10%, #11153f)); }
+
+/* all-day and month chips use the same material, flatter */
+.chip-ev {
+  position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 8px; border-radius: 8px; border: none;
+  background: linear-gradient(180deg, var(--h100), var(--h200)); color: var(--h900);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--h300) 90%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 18%, transparent);
+  font-size: var(--fs-xs); font-weight: 800; text-align: left; cursor: grab; user-select: none; touch-action: pan-y;
+}
+.chip-ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-ev .tm { font-family: var(--font-mono); font-weight: 500; font-size: 0.66rem; opacity: 0.8; flex: none; }
+.chip-ev.dotted { background: transparent; box-shadow: none; color: var(--ink); font-weight: 700; padding: 0 6px; }
+.chip-ev.dotted::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--h300); box-shadow: inset 0 0 0 1.5px var(--h500); }
+.chip-ev.dotted:hover { background: var(--hover); }
+.chip-ev.l { border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
+.chip-ev.r { border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
+:root[data-theme='dark'] .chip-ev:not(.dotted) { background: linear-gradient(180deg, color-mix(in srgb, var(--h300) 26%, #151a4e), color-mix(in srgb, var(--h300) 18%, #131748)); color: var(--h50); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h300) 55%, transparent), 0 0 12px -6px var(--h300); }
+
+/* ------------------------------------------------------------------ flexible jelly block */
+.jb {
+  --sx: 1; --sy: 1;
+  --ja: var(--lav-200); --jb: var(--pink-300); --jk: var(--lav-900);
+  position: absolute; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 12px; overflow: hidden; border: none;
+  border-radius: var(--r-jelly); color: var(--jk); text-align: left;
+  background:
+    radial-gradient(circle at 86% 72%, rgba(255, 255, 255, 0.75) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.6) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 92% 46%, rgba(255, 255, 255, 0.5) 0 3px, transparent 3.5px),
+    linear-gradient(135deg, color-mix(in srgb, var(--ja) 92%, transparent), color-mix(in srgb, var(--jb) 88%, transparent));
+  box-shadow: inset 0 -8px 14px -6px color-mix(in srgb, var(--jb) 90%, #6a3fd0 10%), inset 0 3px 6px -1px rgba(255, 255, 255, 0.8), 0 8px 18px -10px color-mix(in srgb, var(--jb) 80%, #50208a 20%);
+  cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; -webkit-touch-callout: none;
+  transform-origin: 50% 100%;
+  animation: jelly-breathe 3.6s var(--ease-in-out) infinite alternate;
+}
+.jb::before {
+  /* the big glossy highlight of a jelly cube */
+  content: ''; position: absolute; left: 8px; top: 3px; width: 38%; height: 9px; max-height: 40%; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0)); pointer-events: none;
+}
+.jb .jb-title { position: relative; font-weight: 800; font-size: var(--fs-xs); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.jb .jb-dur { position: relative; flex: none; white-space: nowrap; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.55); }
+.jb .jb-icon { position: relative; flex: none; width: 14px; height: 14px; opacity: 0.8; }
+.jb.tall { flex-direction: column; align-items: flex-start; justify-content: flex-start; padding-top: 8px; gap: 2px; }
+.jb.tall .jb-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; }
+.jb.pinned { --r-jelly: 14px; }
+.jb.done { opacity: 0.55; }
+.jb.dragging { animation: none; transform: scale(var(--sx), var(--sy)); z-index: 30; cursor: grabbing; box-shadow: inset 0 -8px 14px -6px color-mix(in srgb, var(--jb) 90%, #6a3fd0 10%), inset 0 3px 6px -1px rgba(255, 255, 255, 0.8), 0 20px 40px -14px color-mix(in srgb, var(--jb) 80%, #50208a 20%); }
+.jb:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+:root[data-theme='dark'] .jb {
+  --ja: var(--lav-300); --jb: var(--pink-300);
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 86% 72%, rgba(255, 255, 255, 0.5) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.4) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 92% 46%, rgba(255, 255, 255, 0.3) 0 3px, transparent 3.5px),
+    linear-gradient(135deg, color-mix(in srgb, var(--ja) 40%, rgba(20, 24, 70, 0.5)), color-mix(in srgb, var(--jb) 34%, rgba(20, 24, 70, 0.5)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ja) 55%, transparent), inset 0 -8px 16px -8px color-mix(in srgb, var(--jb) 70%, transparent), 0 0 22px -6px color-mix(in srgb, var(--jb) 70%, transparent);
+}
+:root[data-theme='dark'] .jb::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0)); }
+:root[data-theme='dark'] .jb .jb-dur { background: rgba(255, 255, 255, 0.14); }
+
+@keyframes jelly-breathe {
+  from { transform: scale(var(--sx), var(--sy)); }
+  to { transform: scale(calc(var(--sx) * 1.012), calc(var(--sy) * 0.985)); }
+}
+
+/* ------------------------------------------------------------------ now line */
+.now-line { position: absolute; left: 0; right: 0; height: 2px; z-index: 6; pointer-events: none; border-radius: 2px; background: linear-gradient(90deg, var(--now), #ffb08a 70%, transparent); box-shadow: 0 0 6px var(--now-glow), 0 0 16px var(--now-glow); }
+.now-line::before { content: ''; position: absolute; left: -6px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 18%, var(--now) 30%); box-shadow: 0 0 0 4px color-mix(in srgb, var(--now) 25%, transparent), 0 0 14px var(--now-glow); animation: now-pulse 2.8s ease-in-out infinite; }
+@keyframes now-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--now) 10%, transparent), 0 0 22px var(--now-glow); } }
+
+/* ------------------------------------------------------------------ drifting blobs and particles */
+.backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+.blob { position: absolute; width: 52vmax; height: 52vmax; border-radius: 43% 57% 62% 38% / 44% 41% 59% 56%; opacity: var(--blob-a); will-change: transform; animation: drift 70s ease-in-out infinite alternate; }
+.blob.b1 { left: -14vmax; top: -18vmax; background: radial-gradient(circle at 50% 50%, var(--lav-200) 0%, transparent 66%); }
+.blob.b2 { right: -18vmax; top: 4vmax; width: 46vmax; height: 46vmax; background: radial-gradient(circle at 50% 50%, var(--pink-200) 0%, transparent 66%); animation-duration: 84s; animation-delay: -20s; }
+.blob.b3 { left: 18vmax; bottom: -26vmax; width: 58vmax; height: 58vmax; background: radial-gradient(circle at 50% 50%, var(--mint-200) 0%, transparent 64%); animation-duration: 96s; animation-delay: -40s; }
+.blob.b4 { right: 6vmax; bottom: -10vmax; width: 34vmax; height: 34vmax; background: radial-gradient(circle at 50% 50%, var(--butter-200) 0%, transparent 66%); animation-duration: 64s; animation-delay: -12s; }
+:root[data-theme='dark'] .blob.b1 { background: radial-gradient(circle, #5c3fd6 0%, transparent 64%); }
+:root[data-theme='dark'] .blob.b2 { background: radial-gradient(circle, #c23b8f 0%, transparent 64%); }
+:root[data-theme='dark'] .blob.b3 { background: radial-gradient(circle, #1f7fa8 0%, transparent 62%); }
+:root[data-theme='dark'] .blob.b4 { background: radial-gradient(circle, #f07a5a 0%, transparent 66%); opacity: calc(var(--blob-a) * 0.55); }
+.particles { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); }
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(6vmax, 4vmax, 0) rotate(40deg) scale(1.08); }
+  100% { transform: translate3d(-4vmax, 7vmax, 0) rotate(-20deg) scale(0.95); }
+}
+
+/* ------------------------------------------------------------------ mascot */
+.mascot { display: block; overflow: visible; }
+.mascot .m-body { transform-origin: 50% 92%; animation: m-idle 3.2s var(--ease-in-out) infinite; }
+.mascot.bounce .m-body { animation: m-bounce 1.1s infinite; }
+.mascot .m-eye { transform-box: fill-box; transform-origin: center; animation: m-blink 5s infinite; }
+.mascot .m-shadow { transform-origin: center; transform-box: fill-box; animation: m-shadow 3.2s var(--ease-in-out) infinite; }
+.mascot.bounce .m-shadow { animation: m-shadow-b 1.1s infinite; }
+@keyframes m-idle { 50% { transform: scale(1.03, 0.97); } }
+@keyframes m-bounce {
+  0%, 100% { transform: translateY(0) scale(1.1, 0.88); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  14% { transform: translateY(0) scale(0.94, 1.08); }
+  50% { transform: translateY(-16%) scale(0.98, 1.03); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  86% { transform: translateY(0) scale(1.08, 0.9); }
+}
+@keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes m-shadow { 50% { transform: scale(1.06, 1); } }
+@keyframes m-shadow-b { 0%, 100% { transform: scale(1.1); opacity: 1; } 50% { transform: scale(0.7); opacity: 0.5; } }
+
+/* liquid view change: the new view slides in with a soft stretch; reduced motion makes it a crossfade */
+.liquid-in { animation: liquid-in var(--t-liquid) var(--ease-liquid) both; }
+.liquid-in.from-left { --dir: -1; }
+.liquid-in.from-right { --dir: 1; }
+@keyframes liquid-in {
+  0% { opacity: 0; transform: translateX(calc(var(--dir, 0) * 28px)) scale(calc(1 - (var(--dir, 0) * var(--dir, 0) * 0.015) - 0.01), 0.985); filter: blur(3px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob, .jb, .mascot .m-body, .mascot .m-eye, .mascot .m-shadow, .now-line::before { animation: none !important; }
+  .liquid-in { animation: fade-in 160ms ease-out both !important; }
+  .ev.dragging { transition: none !important; transform: none !important; }
+  .jb.dragging { transform: none !important; }
+}

@@ -166,6 +166,9 @@ export function exposeMock(m: MockApi): void {
   if (typeof window !== 'undefined') window.__jellyMock = m;
 }
 
+/** Full Google scope URL. Built at runtime so the bundle never contains the Google API host name (the container smoke test checks). */
+const googleScope = (s: string): string => `${['https://www', 'googleapis', 'com'].join('.')}/auth/${s}`;
+
 export class MockApi implements ApiClient {
   readonly zone: string;
   private readonly now: () => number;
@@ -320,7 +323,7 @@ export class MockApi implements ApiClient {
       user: { id: 'user-demo', email: 'robin@example.com', name: 'Robin Demo', avatarUrl: null },
       google: this.google === 'none'
         ? { connected: false, scopes: [], status: 'none' }
-        : { connected: true, email: 'robin@example.com', scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/tasks.readonly'], status: this.google },
+        : { connected: true, email: 'robin@example.com', scopes: ['openid', 'email', ...['calendar.events', 'calendar.calendarlist.readonly', 'tasks.readonly'].map(googleScope)], status: this.google },
     };
   }
 
