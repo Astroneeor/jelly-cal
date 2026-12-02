@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stage 06 release hygiene. Scans (1) every git-tracked file, (2) every untracked-but-not-ignored
+// Release hygiene (v1 stage 06, extended for v2 server secrets). Scans (1) every git-tracked file, (2) every untracked-but-not-ignored
 // file (what a careless `git add` would pick up), (3) the staged diff, and (4) dist/ if present,
 // for secrets, credentials, env files and private material. Exits 1 on any hit.
 // Rules are pattern-based: a pass means "no known secret shape", not a proof of absence.
@@ -21,7 +21,9 @@ const RULES = [
   [/AIza[0-9A-Za-z_-]{35}/, 'Google API key'],
   [/GOCSPX-[A-Za-z0-9_-]{20,}/, 'Google OAuth client secret'],
   [/postgres(ql)?:\/\/[^:\s'"]+:[^@\s'"<>]{3,}@(?!localhost|127\.0\.0\.1)/i, 'database URL with password'],
-  [/^\s*(SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_KEY|POSTGRES_PASSWORD|DATABASE_URL|COOLIFY_TOKEN|CLOUDFLARE_API_TOKEN|GOOGLE_CLIENT_SECRET)\s*[=:]\s*\S+/m, 'secret variable assigned a value'],
+  // NAME=value as in an env file. Placeholders (<...>) and shell/compose references ($...) are fine.
+  [/^\s*(export\s+)?(SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|JWT_SECRET|POSTGRES_PASSWORD|DATABASE_URL|TOKEN_ENC_KEY|TURNSTILE_SECRET|GOOGLE_CLIENT_SECRET|GOOGLE_SECRET|COOLIFY_TOKEN|CLOUDFLARE_API_TOKEN)\s*=\s*(?![<$])\S+/m, 'secret variable assigned a value'],
+  [/0x4AAAAAAA[\w-]{20,}/, 'Cloudflare Turnstile key (site keys belong in build args, secrets in .env; neither in git)'],
 ];
 // Deliberate fixtures that look like secrets but are not (documented where they are used).
 const ALLOW = [
