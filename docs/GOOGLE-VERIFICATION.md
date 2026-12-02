@@ -40,13 +40,14 @@ Sources:
 
 ## Scope choice (decide before submitting)
 
-| Scope Jellytime requests now | Feature | Narrower alternative |
+| Scope Jellytime requests | Feature | Notes |
 |---|---|---|
 | `openid`, `email`, `profile` | Sign in, show name and avatar, bind the Google account | none (non-sensitive) |
-| `https://www.googleapis.com/auth/calendar` | List all calendars incl. hidden ones; create, edit, move, resize, delete events; recurring scopes; push channels | **`calendar.events` + `calendar.calendarlist.readonly`** |
+| `https://www.googleapis.com/auth/calendar.events` | Create, edit, move, resize, delete events; recurring scopes; event push channels | chosen instead of full `calendar` |
+| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | List all calendars incl. hidden ones (picker); calendar-list push channel | read-only |
 | `https://www.googleapis.com/auth/tasks.readonly` | Read task lists and tasks as flexible jelly blocks | none (already read-only; no write-back by design) |
 
-Recommendation: **move to `calendar.events` + `calendar.calendarlist.readonly` before applying.** Between them they
+Decision (2026-12-01): **Jellytime requests `calendar.events` + `calendar.calendarlist.readonly`, not full `calendar`.** Between them they
 cover what the server does: `calendarList.list`/`watch` (calendar picker, including hidden calendars) and
 `events.list`/`instances`/`insert`/`patch`/`delete`/`watch` (two-way sync and push). Jellytime never creates,
 shares or deletes calendars or changes ACLs, which is what full `calendar` adds. A reviewer is likely to ask why
@@ -103,7 +104,7 @@ Tasks scope."
 | In-app account + data deletion (`DELETE /api/account`), Google disconnect + revoke | server + web lanes (spec) | verify live |
 | Tokens encrypted at rest (AES-256-GCM, `TOKEN_ENC_KEY`), none in browser or logs | server lane (spec) | done in code |
 | HTTPS everywhere, strict CSP with no Google hosts in the browser (`deploy/SECURITY-HEADERS.md`) | **done** (spec) | — |
-| Scope decision: switch to `calendar.events` + `calendar.calendarlist.readonly` | **open** (recommended) | owner decides, server lane implements |
+| Scope decision: `calendar.events` + `calendar.calendarlist.readonly` | **done** | implemented in the server's `SCOPES` |
 | Google Cloud project `Jellytime`, APIs enabled, consent screen, client (docs/GOOGLE-SETUP.md) | open | **owner** |
 | Support email and developer contact on the consent screen; real contact email in privacy/terms | open | **owner** |
 | App logo (120×120 PNG) for branding | open | **owner** (the web lane's mascot works) |

@@ -5,7 +5,8 @@ Jellytime v2 uses **one Google OAuth web client** for two things:
 1. **Sign in with Google**, handled by GoTrue (Supabase Auth) in the `supabase-jelly` stack. Scopes `openid email profile`.
    Redirect URI: `https://jelly.neeorlab.dev/auth/v1/callback`.
 2. **Connect Google Calendar & Tasks**, handled by the Jellytime server after sign-in (a separate, incremental
-   consent). Scopes `https://www.googleapis.com/auth/calendar` and `https://www.googleapis.com/auth/tasks.readonly`
+   consent). Scopes `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
+   and `https://www.googleapis.com/auth/tasks.readonly`
    (+ `openid email` to bind the Google account). Redirect URI: `https://jelly.neeorlab.dev/api/google/callback`.
 
 The browser never talks to Google APIs. Tokens stay on the server (refresh tokens encrypted with `TOKEN_ENC_KEY`).
@@ -52,13 +53,13 @@ Open https://console.cloud.google.com/auth/overview → **Get started**.
    - `openid`
    - `.../auth/userinfo.email`
    - `.../auth/userinfo.profile`
-   - `https://www.googleapis.com/auth/calendar` (sensitive: "See, edit, share, and permanently delete all the
-     calendars you can access using Google Calendar")
+   - `https://www.googleapis.com/auth/calendar.events` (sensitive: view and edit events on all your calendars)
+   - `https://www.googleapis.com/auth/calendar.calendarlist.readonly` (sensitive: see the list of calendars you
+     subscribe to)
    - `https://www.googleapis.com/auth/tasks.readonly` (sensitive: "View your tasks")
 
-   The scopes here must match what the server requests. Before you apply for verification, consider switching
-   `.../auth/calendar` to the narrower pair `.../auth/calendar.events` + `.../auth/calendar.calendarlist.readonly`
-   (docs/GOOGLE-VERIFICATION.md, "Scope choice"). If the server switches, tick those instead.
+   The scopes here must match what the server requests (`SCOPES` in `server/src`). Full `.../auth/calendar` is
+   not needed and not requested.
 6. **Audience** → Publishing status stays **Testing**. Under **Test users** → **Add users**: your own Google account
    (and anyone else who should try it; up to 100). Only listed accounts can sign in while the app is in Testing.
 
