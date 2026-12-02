@@ -101,7 +101,7 @@ In practice this means:
 
 ## Where your data is stored and who can access it
 
-Your data is stored in a PostgreSQL database on a server we operate at home in [country] (the "homelab"). It is not
+Your data is stored in a PostgreSQL database on a server we operate at home in Canada (the "homelab"). It is not
 stored with a cloud database provider. Each user's data is kept separate at the database level (row-level security),
 so one account can't read another's. Traffic is encrypted in transit (HTTPS). Only the operator has administrative
 access to the server.

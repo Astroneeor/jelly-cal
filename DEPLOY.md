@@ -202,7 +202,7 @@ Each step has a check. Don't go on until it passes.
 2. Turnstile widget for `jelly.neeorlab.dev` (docs/GOOGLE-SETUP.md 5).
 3. Paste the values into the two `.env` files (step 2 above).
 4. Back up `TOKEN_ENC_KEY` (from `~/docker-stacks/disabled/jelly/.env`) to your password manager.
-5. Fill `[country]` and `[jurisdiction]` (name and contact email are done: Neeor, support@neeorlab.dev) in `src/content/privacy.md` and `terms.md`.
+5. Legal pages are filled in: operator Neeor, contact support@neeorlab.dev, data stored in Canada, terms governed by Canadian law.
 6. Later, for public use: docs/GOOGLE-VERIFICATION.md (Search Console domain verification, brand verification,
    video, scope review).
 

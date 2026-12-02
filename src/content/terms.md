@@ -81,7 +81,7 @@ Jellytime after a change means you accept the new terms.
 
 ## 11. Law
 
-These terms are governed by the laws of [jurisdiction], without regard to conflict-of-law rules.
+These terms are governed by the laws of Canada, without regard to conflict-of-law rules.
 
 ## 12. Contact
 
