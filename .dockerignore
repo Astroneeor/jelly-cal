@@ -1,16 +1,22 @@
-# Build context: only what the image build needs. Never send env files, git data, logs or evidence.
+# Build context is an allowlist: only what the image build needs. Never send env files, git data, logs,
+# test output, node_modules or local builds.
 *
 !package.json
 !package-lock.json
 !.npmrc
-!tsconfig.json
-!vite.config.ts
-!playwright.config.ts
-!index.html
-!specimen.html
+!tsconfig*.json
+!vite.config.*
+!*.html
 !src/
-!tests/
-!deploy/Caddyfile
+!public/
+!server/
 !deploy/check-public-config.mjs
+**/node_modules
+**/dist
 **/.env
 **/.env.*
+**/*.log
+**/coverage
+**/test-results
+server/tests
+server/test
