@@ -15,7 +15,7 @@ import { ConflictDialog, EventEditor, HelpDialog, JellyEditor, ScopeDialog } fro
 import { JellyDragProvider } from './ui/jellyDrag';
 import { MonthView } from './ui/MonthView';
 import { Settings } from './ui/Settings';
-import { CalendarPicker, Sidebar } from './ui/Sidebar';
+import { CalendarPicker, Rail, Sidebar } from './ui/Sidebar';
 import { JellyPressBridge, TimeGrid } from './ui/TimeGrid';
 import { Tray } from './ui/Tray';
 
@@ -38,13 +38,35 @@ export function AppRoot({ services, session, route }: { services: Services; sess
     if (!store.me.google.connected && store.me.google.status === 'none' && !skipped) navigate('/connect', { replace: true });
   }, [store.phase, store.me, route, store.offline]);
 
+  // Back from Google's consent screen: <returnTo>?google=connected or /settings?google=error&reason=...
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const g = q.get('google');
+    if (!g) return;
+    if (g === 'connected') store.toast('Google connected. Your calendars and tasks are syncing.');
+    else store.toast(GOOGLE_ERRORS[q.get('reason') ?? ''] ?? GOOGLE_ERRORS.google!, 'error');
+    q.delete('google'); q.delete('reason'); q.delete('mock-google');
+    const rest = q.toString();
+    navigate(`${window.location.pathname}${rest ? `?${rest}` : ''}`, { replace: true });
+    if (g === 'connected') void store.reload();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (route === '/connect') return <><Connect store={store} /><Toasts store={store} /></>;
   return <Shell store={store} route={route} width={width} />;
 }
 
+export const GOOGLE_ERRORS: Readonly<Record<string, string>> = {
+  denied: 'Google access was not allowed, so nothing was connected. You can try again any time.',
+  expired: 'The connect step took too long and expired. Please start it again.',
+  browser: 'The connect step finished in a different browser or tab. Start it again from here.',
+  upstream: 'Google did not answer while connecting. Try again in a moment.',
+  invalid: 'The reply from Google was not valid. Please try again.',
+  google: 'Google reported a problem while connecting. Please try again.',
+};
+
 function Shell({ store, route, width }: { store: Store; route: Route; width: number }) {
   const layout = layoutOf(width);
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(() => window.innerWidth >= 1000);
   const [tray, setTray] = useState(() => window.innerWidth >= 1200);
   const [sheet, setSheet] = useState<'jelly' | 'lists' | null>(null);
   const [help, setHelp] = useState(false);
@@ -65,7 +87,7 @@ function Shell({ store, route, width }: { store: Store; route: Route; width: num
       const k = e.key;
       const map: Record<string, () => void> = {
         t: s.goToday, T: s.goToday,
-        d: () => s.setView('day'), w: () => s.setView(latest.current.layout === 'phone' ? '3day' : 'week'), m: () => s.setView('month'), a: () => s.setView('agenda'), x: () => s.setView('3day'),
+        d: () => s.setView('day'), w: () => s.setView(window.innerWidth < 900 ? '3day' : 'week'), m: () => s.setView('month'), a: () => s.setView('agenda'), x: () => s.setView('3day'),
         ArrowLeft: () => s.go(-1), ArrowRight: () => s.go(1), j: () => s.go(1), k: () => s.go(-1),
         c: () => s.openNew(s.newDraftAt(s.view === 'day' || s.view === '3day' ? s.date : s.dates.includes(s.today) ? s.today : s.dates[0]!, Math.min(22 * 60, (new Date().getHours() + 1) * 60))),
         g: () => s.setPrefs({ jelly: !s.prefs.jelly }),
@@ -128,7 +150,7 @@ function Shell({ store, route, width }: { store: Store; route: Route; width: num
       <JellyPressBridge />
       <a className="skip-link" href="#main">Skip to calendar</a>
       <div className={cls}>
-        {layout !== 'phone' ? <Sidebar store={store} /> : null}
+        {layout !== 'phone' ? (sidebar ? <Sidebar store={store} /> : <Rail store={store} onExpand={() => setSidebar(true)} onLists={() => setSheet('lists')} onJelly={() => (layout === 'desktop' ? setTray((v) => !v) : setSheet(sheet === 'jelly' ? null : 'jelly'))} />) : null}
         <main id="main" className="main glass-main" tabIndex={-1}>
           {isSettings ? (
             <div className="settings-scroll">

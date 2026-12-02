@@ -40,7 +40,7 @@ export function titleFor(view: ViewKind, date: string, weekStart: 0 | 1): { main
 
 /** Phones show day or 3-day; a stored week view falls back to 3-day there. */
 export function viewForWidth(view: ViewKind, width: number): ViewKind {
-  if (width < 640 && view === 'week') return '3day';
+  if (width < 900 && view === 'week') return '3day';
   return view;
 }
 

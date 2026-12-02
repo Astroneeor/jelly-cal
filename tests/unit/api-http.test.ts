@@ -95,7 +95,7 @@ describe('HttpApi', () => {
 
   it.each([
     [401, 'unauthenticated'], [403, 'forbidden'], [404, 'not_found'], [412, 'conflict'], [429, 'rate_limited'],
-    [409, 'google_reconnect_required'], [400, 'invalid'], [500, 'upstream'], [503, 'upstream'], [418, 'unknown'],
+    [409, 'google_reconnect_required'], [400, 'invalid'], [500, 'unknown'], [502, 'upstream'], [503, 'upstream'], [418, 'unknown'],
   ] as const)('maps status %i without a known code to %s', async (status, code) => {
     const body = status === 500 ? 'oops not json' : JSON.stringify({ error: { code: 'something_new', message: '' } });
     const e = await err(api(fake(() => new Response(body, { status })).f).me());
@@ -133,5 +133,17 @@ describe('HttpApi', () => {
   it('reports an unreadable success body as unknown', async () => {
     const e = await err(api(fake(() => new Response('<html>', { status: 200 })).f).me());
     expect(e.code).toBe('unknown');
+  });
+});
+
+describe('HttpApi and the real server', () => {
+  it('maps the server bug reply (500 internal) to a generic error', async () => {
+    const api = new HttpApi({ getToken: async () => 't', fetch: (async () => new Response(JSON.stringify({ error: { code: 'internal', message: 'boom' } }), { status: 500 })) as typeof fetch });
+    await expect(api.me()).rejects.toMatchObject({ code: 'unknown', status: 500 });
+  });
+  it('accepts 201 Created for creates', async () => {
+    const created = { id: 'ge_abc', calendarId: 'gc_x', source: 'google', title: 'T', allDay: false, start: '2026-12-01T15:00:00Z', end: '2026-12-01T16:00:00Z', tz: 'UTC', etag: '"1"' };
+    const api = new HttpApi({ getToken: async () => 't', fetch: (async () => new Response(JSON.stringify(created), { status: 201 })) as typeof fetch });
+    await expect(api.createEvent({ calendarId: 'gc_x', title: 'T', allDay: false, start: created.start, end: created.end, tz: 'UTC' })).resolves.toMatchObject({ id: 'ge_abc' });
   });
 });

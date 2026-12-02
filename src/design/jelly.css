@@ -29,7 +29,7 @@
 }
 .ev:hover { filter: saturate(1.08) brightness(1.02); box-shadow: 0 2px 4px color-mix(in srgb, var(--h700) 18%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--h700) 55%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--h500) 30%, transparent); }
 .ev:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
-.ev-title { padding-right: 14px; font-weight: 800; font-size: var(--fs-xs); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; word-break: break-word; }
+.ev-title { padding-right: 14px; font-weight: 800; font-size: var(--fs-xs); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: normal; word-break: normal; hyphens: auto; }
 .ev-time { font-family: var(--font-mono); font-size: 0.68rem; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev-meta { font-size: 0.68rem; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev.short .ev-in { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
@@ -117,7 +117,7 @@
     radial-gradient(circle at 86% 72%, rgba(255, 255, 255, 0.5) 0 2px, transparent 2.5px),
     radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.4) 0 1.5px, transparent 2px),
     radial-gradient(circle at 92% 46%, rgba(255, 255, 255, 0.3) 0 3px, transparent 3.5px),
-    linear-gradient(135deg, color-mix(in srgb, var(--ja) 40%, rgba(20, 24, 70, 0.5)), color-mix(in srgb, var(--jb) 34%, rgba(20, 24, 70, 0.5)));
+    linear-gradient(135deg, color-mix(in srgb, var(--ja) 52%, rgba(20, 24, 70, 0.45)), color-mix(in srgb, var(--jb) 46%, rgba(20, 24, 70, 0.45)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ja) 55%, transparent), inset 0 -8px 16px -8px color-mix(in srgb, var(--jb) 70%, transparent), 0 0 22px -6px color-mix(in srgb, var(--jb) 70%, transparent);
 }
 :root[data-theme='dark'] .jb::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0)); }

@@ -14,7 +14,11 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:rls": "bash scripts/pgtest.sh",
-    "check:discover": "node scripts/validate-discovery.mjs"
+    "check:discover": "node scripts/validate-discovery.mjs",
+    "dev:mock": "VITE_API_MOCK=1 vite --host 127.0.0.1",
+    "build:mock": "VITE_API_MOCK=1 vite build --outDir dist-mock",
+    "preview:mock": "vite preview --outDir dist-mock --host 127.0.0.1 --port 5292 --strictPort",
+    "capture": "node scripts/capture-v2.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

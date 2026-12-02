@@ -67,7 +67,7 @@ export function useStore(services: Services, session: Session, width: number) {
   const toastSeq = useRef(1);
 
   const zone = prefs.zone || zoneGuess;
-  const view = width < 640 && prefs.view === 'week' ? '3day' : prefs.view;
+  const view = width < 900 && prefs.view === 'week' ? '3day' : prefs.view;
   const readOnly = offline !== null;
   const googleStatus = me?.google.status ?? 'none';
 
@@ -435,7 +435,7 @@ export function useStore(services: Services, session: Session, width: number) {
       slot = { startMs: s, endMs: s + item.durationMin * 60_000 };
     }
     try {
-      const ev = await api.commitJelly(item.kind, item.id, { calendarId: cal, start: new Date(slot.startMs).toISOString(), end: new Date(slot.endMs).toISOString() });
+      const ev = await api.commitJelly(item.kind, item.id, { calendarId: cal, start: new Date(slot.startMs).toISOString(), end: new Date(slot.endMs).toISOString(), tz: zone });
       setEvents((c) => [...c, ev]);
       if (item.kind === 'own') setOwn((l) => l.map((j) => (j.id === item.id ? { ...j, done: true } : j)));
       else setTasks((t) => ({ ...t, tasks: t.tasks.map((x) => (x.id === item.id ? { ...x, jelly: { ...x.jelly, done: true } } : x)) }));

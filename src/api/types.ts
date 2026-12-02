@@ -42,7 +42,7 @@ export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 export type GoogleStatus = 'ok' | 'needs_reconnect' | 'none';
 
 export interface MeDto {
-  readonly user: { readonly id: string; readonly email: string; readonly name: string; readonly avatarUrl: string | null };
+  readonly user: { readonly id: string; readonly email: string | null; readonly name: string | null; readonly avatarUrl: string | null };
   readonly google: { readonly connected: boolean; readonly email?: string; readonly scopes: readonly string[]; readonly status: GoogleStatus };
 }
 
@@ -62,6 +62,8 @@ export interface CalendarDto {
 export type ApiEvent = CalEvent & { readonly etag: string };
 
 export interface NewEventBody {
+  /** Additive (server v1): a repeating rule for the new event. */
+  readonly recurrence?: import('../cal/model').RecurrenceRule;
   readonly calendarId: string;
   readonly title: string;
   readonly allDay: boolean;
@@ -101,7 +103,7 @@ export type TaskJellyPatch = Partial<{ durationMin: number; window: JellyWindow 
 export type NewJellyBody = Omit<JellyTask, 'id' | 'done'> & { readonly done?: boolean };
 export type JellyPatch = Partial<{ title: string; date: string; durationMin: number; done: boolean; window: JellyWindow | null; pinMin: number | null }>;
 export type JellyKind = 'task' | 'own';
-export interface CommitBody { readonly calendarId: string; readonly start: string; readonly end: string }
+export interface CommitBody { readonly calendarId: string; readonly start: string; readonly end: string; readonly tz?: string }
 
 export type ViewKind = 'day' | '3day' | 'week' | 'month' | 'agenda';
 export type ThemePref = 'light' | 'dark' | 'system';

@@ -37,8 +37,6 @@ export function Settings({ store }: { store: Store }) {
   const u = store.me?.user ?? store.session.user;
 
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get('google') === 'connected') { store.toast('Google connected. Your calendars are syncing.'); navigate('/settings', { replace: true }); }
     if (window.location.hash === '#account') document.getElementById('account')?.scrollIntoView();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

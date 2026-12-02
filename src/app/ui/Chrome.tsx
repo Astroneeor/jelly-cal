@@ -37,7 +37,7 @@ export const VIEW_OPTS: readonly { v: ViewKind; label: string; short: string; ti
 
 export function TopBar({ store, layout, onToggleSidebar, onToggleTray, trayOpen }: { store: Store; layout: 'phone' | 'tablet' | 'desktop'; onToggleSidebar: () => void; onToggleTray: () => void; trayOpen: boolean }) {
   const t = titleFor(store.view, store.date, store.prefs.weekStart);
-  const views = layout === 'phone' ? VIEW_OPTS.filter((o) => o.v !== 'week') : VIEW_OPTS;
+  const views = typeof window !== 'undefined' && window.innerWidth < 900 ? VIEW_OPTS.filter((o) => o.v !== 'week') : VIEW_OPTS;
   return (
     <header className="topbar">
       {layout !== 'phone' ? <button type="button" className="icon-btn" onClick={onToggleSidebar} aria-label="Show or hide the sidebar ([)" title="Sidebar ( [ )"><ISidebar /></button> : null}

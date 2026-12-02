@@ -49,7 +49,7 @@ button { cursor: pointer; }
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: var(--btn-h); padding: 0 16px; border-radius: var(--r-pill);
   border: 1px solid var(--line-strong); background: var(--glass-2); color: var(--ink);
-  font-weight: 700; font-size: var(--fs-sm); white-space: nowrap; user-select: none;
+  font-weight: 700; font-size: var(--fs-sm); white-space: nowrap; user-select: none; text-decoration: none;
   transition: transform var(--t-fast) var(--ease-out), background var(--t-base), box-shadow var(--t-base), border-color var(--t-base);
 }
 .btn:hover { background: color-mix(in srgb, var(--glass-solid) 70%, var(--accent-soft)); }

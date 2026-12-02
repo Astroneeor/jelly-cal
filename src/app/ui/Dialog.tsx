@@ -41,7 +41,8 @@ export function Dialog({ title, onClose, children, anchor = null, wide = false, 
   // anchored placement on wide screens
   useLayoutEffect(() => {
     if (!anchor || window.innerWidth < 700 || !ref.current) { setPos(null); return; }
-    const r = ref.current.getBoundingClientRect();
+    const el = ref.current;
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const gap = 12;

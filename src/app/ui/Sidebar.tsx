@@ -1,7 +1,7 @@
 /** Sidebar: logo, mini month, calendar and task-list pickers, settings and account. Collapses to a rail on tablets. */
 import { addMonths, dayNum, monthGrid, monthYear, weekdayShort } from '../../cal/dates';
 import { HUE_HEX, HUES, HUE_LABEL } from '../../design/hues';
-import { IChevL, IChevR, IGear, ILock, IRefresh } from '../../design/icons';
+import { IChevL, IChevR, IGear, IJelly, ILayers, ILock, IRefresh, ISidebar } from '../../design/icons';
 import { Logo } from '../../pages/PublicChrome';
 import { linkProps } from '../router';
 import type { Store } from '../store';
@@ -93,8 +93,8 @@ export function CalendarPicker({ store }: { store: Store }) {
 export function UserChip({ store }: { store: Store }) {
   const u = store.me?.user ?? store.session.user;
   return (
-    <a className="user-chip" {...linkProps('/settings')} aria-label={`Settings, signed in as ${u.name || u.email}`}>
-      {u.avatarUrl ? <img src={u.avatarUrl} alt="" width={32} height={32} referrerPolicy="no-referrer" /> : <span className="avatar" aria-hidden="true">{(u.name || u.email).slice(0, 1).toUpperCase()}</span>}
+    <a className="user-chip" {...linkProps('/settings')} aria-label={`Settings, signed in as ${u.name || u.email || "you"}`}>
+      {u.avatarUrl ? <img src={u.avatarUrl} alt="" width={32} height={32} referrerPolicy="no-referrer" /> : <span className="avatar" aria-hidden="true">{(u.name || u.email || "?").slice(0, 1).toUpperCase()}</span>}
       <span className="uc-text"><b>{u.name || 'You'}</b><small className="muted">{u.email}</small></span>
       <IGear className="uc-gear" />
     </a>
@@ -110,6 +110,27 @@ export function Sidebar({ store }: { store: Store }) {
         <CalendarPicker store={store} />
       </div>
       <UserChip store={store} />
+    </nav>
+  );
+}
+
+/** The collapsed sidebar: a slim rail of icons. */
+export function Rail({ store, onExpand, onLists, onJelly }: { store: Store; onExpand: () => void; onLists: () => void; onJelly: () => void }) {
+  const u = store.me?.user ?? store.session.user;
+  return (
+    <nav className="rail" aria-label="Navigation">
+      <button type="button" className="icon-btn rail-logo" onClick={onExpand} aria-label="Show the sidebar ( [ )" title="Show the sidebar ( [ )"><ISidebar /></button>
+      <button type="button" className="rail-today" onClick={store.goToday} aria-label="Go to today (T)" title="Today (T)">
+        <small>{new Date(`${store.today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}</small>
+        <b>{dayNum(store.today)}</b>
+      </button>
+      <button type="button" className="icon-btn" onClick={onLists} aria-label="Calendars and task lists" title="Calendars"><ILayers /></button>
+      <button type="button" className="icon-btn" onClick={onJelly} aria-label="Jelly tray ( ] )" title="Jelly tray"><IJelly /></button>
+      <span className="rail-grow" />
+      <a className="icon-btn" {...linkProps('/settings')} aria-label="Settings" title="Settings"><IGear /></a>
+      <a className="rail-avatar" {...linkProps('/settings')} aria-label={`Signed in as ${u.name || u.email || "you"}`}>
+        {u.avatarUrl ? <img src={u.avatarUrl} alt="" width={36} height={36} referrerPolicy="no-referrer" /> : <span className="avatar" aria-hidden="true">{(u.name || u.email || "?").slice(0, 1).toUpperCase()}</span>}
+      </a>
     </nav>
   );
 }

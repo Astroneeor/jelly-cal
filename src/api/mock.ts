@@ -335,7 +335,8 @@ export class MockApi implements ApiClient {
   async googleConnect(returnTo?: string): Promise<{ url: string }> {
     await this.gate('googleConnect', [returnTo], 'write', false);
     this.connectGoogle();
-    return { url: '/connect?mock-google=ok' };
+    const base = returnTo && returnTo.startsWith('/') ? returnTo : '/settings';
+    return { url: `${base}${base.includes('?') ? '&' : '?'}google=connected&mock-google=ok` };
   }
 
   async googleDisconnect(): Promise<void> {

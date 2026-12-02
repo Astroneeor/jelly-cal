@@ -27,7 +27,7 @@ function codeFromStatus(status: number): ErrorCode | 'unknown' {
   if (status === 429) return 'rate_limited';
   if (status === 409) return 'google_reconnect_required';
   if (status === 400) return 'invalid';
-  if (status >= 500) return 'upstream';
+  if (status === 502 || status === 503 || status === 504) return 'upstream';
   return 'unknown';
 }
 
