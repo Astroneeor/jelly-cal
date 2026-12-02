@@ -76,6 +76,11 @@ describe('cascading overlap layout', () => {
     expect(byC(layoutCascade(items, { colPx: 200, minPx: 72 }))['a']!.cols).toBe(2);
     expect(byC(layoutCascade(items, { colPx: 120, minPx: 72 }))['a']!.cols).toBe(1);
   });
+  it('a 15-minute check-in right before a meeting does not push it aside when minLen is 15', () => {
+    const items = [{ id: 'check', start: 585, end: 600 }, { id: 'deep', start: 600, end: 720 }];
+    expect(byC(layoutCascade(items, { colPx: 110, minLen: 15 }))['deep']).toMatchObject({ col: 0, cols: 1, indent: 0 });
+    expect(byC(layoutCascade(items, { colPx: 400 }))['deep']!.cols).toBe(2); // default: drawn as 20 minutes, so they touch
+  });
   it('never lets two side-by-side events with close starts share a column and indent', () => {
     fc.assert(fc.property(fc.array(fc.tuple(fc.integer({ min: 0, max: 1400 }), fc.integer({ min: 5, max: 180 })), { maxLength: 12 }), (raw) => {
       const items = raw.map(([s, d], i) => ({ id: `e${i}`, start: s, end: Math.min(1440, s + d) }));

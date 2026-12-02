@@ -51,6 +51,8 @@ export interface CascadeOptions {
   readonly minPx?: number;
   /** Events whose starts are this many minutes apart or more cascade (the later one on top, indented) instead of splitting the width. */
   readonly cascadeMin?: number;
+  /** Shorter events are laid out as if they were this long (default MIN_LAYOUT_MIN). */
+  readonly minLen?: number;
 }
 
 /**
@@ -61,8 +63,9 @@ export interface CascadeOptions {
 export function layoutCascade(items: readonly Span[], opts: CascadeOptions): Cascaded[] {
   const minPx = opts.minPx ?? 72;
   const cascadeMin = opts.cascadeMin ?? 30;
+  const minLen = opts.minLen ?? MIN_LAYOUT_MIN;
   const eff = items
-    .map((i) => ({ id: i.id, start: i.start, end: Math.max(i.end, i.start + MIN_LAYOUT_MIN) }))
+    .map((i) => ({ id: i.id, start: i.start, end: Math.max(i.end, i.start + minLen) }))
     .sort((a, b) => a.start - b.start || b.end - a.end || (a.id < b.id ? -1 : 1));
   const out: Cascaded[] = [];
   const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
