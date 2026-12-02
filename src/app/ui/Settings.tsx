@@ -53,7 +53,7 @@ export function Settings({ store }: { store: Store }) {
       <section className="set-card glass" aria-labelledby="s-look">
         <h2 id="s-look">Appearance</h2>
         <div className="set-row">
-          <div><b>Theme</b><p className="muted small">Light is cream paper; dark is deep jellyfish water.</p></div>
+          <div><b>Theme</b><p className="muted small">Light is clean white paper; dark is soft graphite. The pastel calendar colours stay in both.</p></div>
           <div className="theme-pick">
             <Segmented value={prefs.theme} options={themeOpts} onChange={(t) => setPrefs({ theme: t })} label="Theme" />
             <span className="theme-icons" aria-hidden="true">{prefs.theme === 'system' ? <IAuto /> : prefs.theme === 'light' ? <ISun /> : <IMoon />}</span>

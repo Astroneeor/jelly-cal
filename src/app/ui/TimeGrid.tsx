@@ -21,7 +21,7 @@ import { jellyStyle, useJellyDrag } from './jellyDrag';
 
 const STEP = 15;
 /** Narrowest an event may get when overlaps split a column; below it they cascade instead. */
-const MIN_EV_PX = 54;
+const MIN_EV_PX = 48;
 /** From this column width on, overlapping events always share the width instead of cascading. */
 const WIDE_COL_PX = 400;
 /** Events are drawn at least this long (a 15-minute event keeps its true height). */
