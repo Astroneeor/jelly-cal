@@ -143,7 +143,8 @@ export interface ApiClient {
   createEvent(body: NewEventBody): Promise<ApiEvent>;
   /** Throws ApiError('conflict') with `current` when the etag is stale. */
   patchEvent(id: string, body: { patch: EventPatch; etag: string; scope?: Scope }): Promise<ApiEvent>;
-  deleteEvent(id: string, opts?: { scope?: Scope; etag?: string }): Promise<void>;
+  /** The server requires the etag (400 without it). */
+  deleteEvent(id: string, opts: { scope?: Scope; etag: string }): Promise<void>;
 
   getTasks(): Promise<TasksDto>;
   patchTaskList(id: string, body: { selected: boolean }): Promise<TaskListDto>;

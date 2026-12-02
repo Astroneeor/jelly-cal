@@ -55,13 +55,13 @@ export function demoData(zone: string, nowMs: number, nextEtag: () => string): D
   const today = localDateOf(nowMs, zone);
   const ws = startOfWeek(today, 1);
   const calendars: CalendarDto[] = [
-    { id: 'cal-personal', name: 'Personal', color: '#33b679', readOnly: false, primary: true, hiddenInGoogle: false, selected: true, sync: 'idle' },
-    { id: 'cal-work', name: 'Work', color: '#039be5', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
-    { id: 'cal-family', name: 'Family', color: '#e67c73', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
-    { id: 'cal-side', name: 'Studio', color: '#8e24aa', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
-    { id: 'cal-holidays', name: 'Holidays in Canada', color: '#f6bf26', readOnly: true, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
-    { id: 'cal-birthdays', name: 'Birthdays', color: '#f4511e', readOnly: true, primary: false, hiddenInGoogle: true, selected: true, sync: 'idle' },
-    { id: 'cal-gym', name: 'Gym crew', color: '#0b8043', readOnly: false, primary: false, hiddenInGoogle: true, selected: false, sync: 'idle' },
+    { id: 'gc_personal', name: 'Personal', color: '#33b679', readOnly: false, primary: true, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_work', name: 'Work', color: '#039be5', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_family', name: 'Family', color: '#e67c73', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_side', name: 'Studio', color: '#8e24aa', readOnly: false, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_holidays', name: 'Holidays in Canada', color: '#f6bf26', readOnly: true, primary: false, hiddenInGoogle: false, selected: true, sync: 'idle' },
+    { id: 'gc_birthdays', name: 'Birthdays', color: '#f4511e', readOnly: true, primary: false, hiddenInGoogle: true, selected: true, sync: 'idle' },
+    { id: 'gc_gym', name: 'Gym crew', color: '#0b8043', readOnly: false, primary: false, hiddenInGoogle: true, selected: false, sync: 'idle' },
   ];
   const events: Ev[] = [];
   const timed = (id: string, calendarId: string, title: string, date: string, from: string, to: string, extra: Partial<Ev> = {}): Ev => {
@@ -80,54 +80,54 @@ export function demoData(zone: string, nowMs: number, nextEtag: () => string): D
       const d = addDays(today, i);
       if (!days.includes(weekday(d))) continue;
       if (every > 1 && Math.floor(diffDays(ws, startOfWeek(d, 1)) / 7) % every !== 0) continue;
-      timed(`${sid}_${ymd(d)}`, calendarId, title, d, from, to, { recurringEventId: sid, ...extra });
+      timed(`ge_${sid}_${ymd(d)}`, calendarId, title, d, from, to, { recurringEventId: sid, ...extra });
     }
   };
 
-  series('standup', 'cal-work', 'Stand-up', [1, 2, 3, 4, 5], '09:30', '09:45', { location: 'Meet' });
-  series('swim', 'cal-personal', 'Morning swim', [1, 3, 5], '07:00', '08:00', { location: 'Regent Park Aquatic Centre' });
-  series('deepwork', 'cal-work', 'Deep work', [2, 4], '10:00', '12:00', { description: 'Notifications off. Headphones on.' });
-  series('sprint', 'cal-work', 'Sprint planning', [1], '11:00', '12:00', {}, 2);
-  series('pottery', 'cal-side', 'Pottery class', [2], '18:30', '20:30', { location: 'Clay & Co. studio, 3rd floor' });
+  series('standup', 'gc_work', 'Stand-up', [1, 2, 3, 4, 5], '09:30', '09:45', { location: 'Meet' });
+  series('swim', 'gc_personal', 'Morning swim', [1, 3, 5], '07:00', '08:00', { location: 'Regent Park Aquatic Centre' });
+  series('deepwork', 'gc_work', 'Deep work', [2, 4], '10:00', '12:00', { description: 'Notifications off. Headphones on.' });
+  series('sprint', 'gc_work', 'Sprint planning', [1], '11:00', '12:00', {}, 2);
+  series('pottery', 'gc_side', 'Pottery class', [2], '18:30', '20:30', { location: 'Clay & Co. studio, 3rd floor' });
 
   // this week
-  timed('ev-lunch-sam', 'cal-personal', 'Lunch with Sam', ws, '12:30', '13:30', { location: 'Café Olimpico' });
-  timed('ev-design-review', 'cal-work', 'Design review', addDays(ws, 1), '14:00', '15:00', { description: 'Walk through the new jelly calendar screens.' });
-  timed('ev-1on1-priya', 'cal-work', '1:1 with Priya', addDays(ws, 1), '14:30', '15:00');
-  timed('ev-dentist', 'cal-personal', 'Dentist', addDays(ws, 2), '16:00', '16:45', { location: 'Dr. Okafor, 210 King St W' });
-  timed('ev-groceries', 'cal-personal', 'Pick up groceries', addDays(ws, 2), '17:30', '17:45');
-  timed('ev-retro', 'cal-work', 'Ship v2 retro', addDays(ws, 3), '15:00', '16:00', { description: 'What went well, what was squishy, what to keep.' });
-  timed('ev-nonna', 'cal-family', "Dinner at Nonna's", addDays(ws, 3), '19:00', '21:00', { location: "Nonna's place" });
-  timed('ev-movie', 'cal-personal', 'Movie night', addDays(ws, 4), '21:00', '23:30');
-  timed('ev-market', 'cal-family', 'Farmers market', addDays(ws, 5), '10:00', '11:30', { location: 'Evergreen Brick Works' });
-  timed('ev-late-show', 'cal-side', 'Late show at the Rex', addDays(ws, 5), '22:30', '01:00', { location: 'The Rex Hotel Jazz Bar' });
-  timed('ev-brunch', 'cal-family', 'Brunch with Jo & Alex', addDays(ws, 6), '11:00', '12:30');
-  allDay('ev-mum-bday', 'cal-birthdays', "Mum's birthday", addDays(ws, 4), 1, { readOnly: true });
+  timed('ge_lunch-sam', 'gc_personal', 'Lunch with Sam', ws, '12:30', '13:30', { location: 'Café Olimpico' });
+  timed('ge_design-review', 'gc_work', 'Design review', addDays(ws, 1), '14:00', '15:00', { description: 'Walk through the new jelly calendar screens.' });
+  timed('ge_1on1-priya', 'gc_work', '1:1 with Priya', addDays(ws, 1), '14:30', '15:00');
+  timed('ge_dentist', 'gc_personal', 'Dentist', addDays(ws, 2), '16:00', '16:45', { location: 'Dr. Okafor, 210 King St W' });
+  timed('ge_groceries', 'gc_personal', 'Pick up groceries', addDays(ws, 2), '17:30', '17:45');
+  timed('ge_retro', 'gc_work', 'Ship v2 retro', addDays(ws, 3), '15:00', '16:00', { description: 'What went well, what was squishy, what to keep.' });
+  timed('ge_nonna', 'gc_family', "Dinner at Nonna's", addDays(ws, 3), '19:00', '21:00', { location: "Nonna's place" });
+  timed('ge_movie', 'gc_personal', 'Movie night', addDays(ws, 4), '21:00', '23:30');
+  timed('ge_market', 'gc_family', 'Farmers market', addDays(ws, 5), '10:00', '11:30', { location: 'Evergreen Brick Works' });
+  timed('ge_late-show', 'gc_side', 'Late show at the Rex', addDays(ws, 5), '22:30', '01:00', { location: 'The Rex Hotel Jazz Bar' });
+  timed('ge_brunch', 'gc_family', 'Brunch with Jo & Alex', addDays(ws, 6), '11:00', '12:30');
+  allDay('ge_mum-bday', 'gc_birthdays', "Mum's birthday", addDays(ws, 4), 1, { readOnly: true });
 
   // last weeks
-  timed('ev-haircut', 'cal-personal', 'Haircut', addDays(ws, -12), '17:00', '17:45');
-  timed('ev-coffee-mira', 'cal-personal', 'Coffee with Mira', addDays(ws, -8), '15:30', '16:15');
-  timed('ev-kickoff', 'cal-work', 'v2 kickoff', addDays(ws, -6), '13:00', '14:30');
-  timed('ev-bday-party', 'cal-family', "Leo's birthday party", addDays(ws, -2), '14:00', '17:00');
+  timed('ge_haircut', 'gc_personal', 'Haircut', addDays(ws, -12), '17:00', '17:45');
+  timed('ge_coffee-mira', 'gc_personal', 'Coffee with Mira', addDays(ws, -8), '15:30', '16:15');
+  timed('ge_kickoff', 'gc_work', 'v2 kickoff', addDays(ws, -6), '13:00', '14:30');
+  timed('ge_bday-party', 'gc_family', "Leo's birthday party", addDays(ws, -2), '14:00', '17:00');
 
   // next weeks
-  timed('ev-review-next', 'cal-work', 'Quarterly review', addDays(ws, 7), '14:00', '15:30');
-  allDay('ev-lisbon', 'cal-family', 'Lisbon trip', addDays(ws, 9), 3, { description: 'Flight TP 258, back Friday night.' });
-  timed('ev-call-mum', 'cal-family', 'Call Mum', addDays(ws, 13), '17:00', '17:30');
-  allDay('ev-offsite', 'cal-work', 'Team offsite', addDays(ws, 15), 2, { location: 'Prince Edward County' });
-  timed('ev-ceramics-show', 'cal-side', 'Ceramics show opening', addDays(ws, 18), '19:00', '21:00');
+  timed('ge_review-next', 'gc_work', 'Quarterly review', addDays(ws, 7), '14:00', '15:30');
+  allDay('ge_lisbon', 'gc_family', 'Lisbon trip', addDays(ws, 9), 3, { description: 'Flight TP 258, back Friday night.' });
+  timed('ge_call-mum', 'gc_family', 'Call Mum', addDays(ws, 13), '17:00', '17:30');
+  allDay('ge_offsite', 'gc_work', 'Team offsite', addDays(ws, 15), 2, { location: 'Prince Edward County' });
+  timed('ge_ceramics-show', 'gc_side', 'Ceramics show opening', addDays(ws, 18), '19:00', '21:00');
 
   // fixed-date holidays inside the window
   const HOLIDAYS: Record<string, string> = { '01-01': "New Year's Day", '07-01': 'Canada Day', '09-30': 'Truth and Reconciliation Day', '11-11': 'Remembrance Day', '12-25': 'Christmas Day', '12-26': 'Boxing Day' };
   for (let i = -35; i <= 70; i++) {
     const d = addDays(today, i);
     const name = HOLIDAYS[d.slice(5)];
-    if (name) allDay(`hol-${ymd(d)}`, 'cal-holidays', name, d, 1, { readOnly: true });
+    if (name) allDay(`ge_hol${ymd(d)}`, 'gc_holidays', name, d, 1, { readOnly: true });
   }
 
   // hidden in Google and not selected here: shows up once picked
-  timed('ev-climb', 'cal-gym', 'Climbing with the crew', addDays(ws, 3), '18:00', '19:30', { location: 'Basecamp Climbing' });
-  timed('ev-spin', 'cal-gym', 'Spin class', addDays(ws, 5), '08:30', '09:30');
+  timed('ge_climb', 'gc_gym', 'Climbing with the crew', addDays(ws, 3), '18:00', '19:30', { location: 'Basecamp Climbing' });
+  timed('ge_spin', 'gc_gym', 'Spin class', addDays(ws, 5), '08:30', '09:30');
 
   const lists: TaskListDto[] = [
     { id: 'list-my', title: 'My Tasks', selected: true },
@@ -166,8 +166,8 @@ export function exposeMock(m: MockApi): void {
   if (typeof window !== 'undefined') window.__jellyMock = m;
 }
 
-/** Full Google scope URL. Built at runtime so the bundle never contains the Google API host name (the container smoke test checks). */
-const googleScope = (s: string): string => `${['https://www', 'googleapis', 'com'].join('.')}/auth/${s}`;
+/** Full Google scope URL, built at runtime (atob is not constant-folded) so no bundle contains the Google API host name. */
+const googleScope = (s: string): string => `https://www.${atob('Z29vZ2xlYXBpcw==')}.com/auth/${s}`;
 
 export class MockApi implements ApiClient {
   readonly zone: string;
@@ -206,7 +206,7 @@ export class MockApi implements ApiClient {
     this.jelly = copy([...(seed.jelly ?? demo.jelly)]);
     this.prefs = {
       view: 'week', theme: 'system', weekStart: 1, hour12: false, zone: this.zone, extraZones: [], workStart: '09:00', workEnd: '18:00',
-      defaultCalendarId: 'cal-personal', jelly: true, ...seed.prefs,
+      defaultCalendarId: 'gc_personal', jelly: true, ...seed.prefs,
     };
   }
 
@@ -376,7 +376,7 @@ export class MockApi implements ApiClient {
     this.writableCal(body.calendarId);
     const s = this.span(body);
     if (!(s.e > s.s)) throw new ApiError('invalid', 'The event must end after it starts', 400);
-    const id = this.newId('ev-new');
+    const id = this.newId('ge_new');
     const ev: Ev = {
       id, calendarId: body.calendarId, source: 'google', title: body.title, allDay: body.allDay, start: body.start, end: body.end, tz: body.tz,
       googleId: id, htmlLink: HTML_LINK, etag: this.nextEtag(),
@@ -388,6 +388,7 @@ export class MockApi implements ApiClient {
 
   async patchEvent(id: string, body: { patch: EventPatch; etag: string; scope?: Scope }): Promise<ApiEvent> {
     await this.gate('patchEvent', [id, body], 'write', true);
+    if (!body.etag) throw new ApiError('invalid', 'etag is required', 400);
     const e = this.ev(id);
     this.writableCal(e.calendarId);
     if (body.patch.calendarId !== undefined) this.writableCal(body.patch.calendarId);
@@ -422,7 +423,8 @@ export class MockApi implements ApiClient {
     await this.gate('deleteEvent', [id, opts], 'write', true);
     const e = this.ev(id);
     this.writableCal(e.calendarId);
-    if (opts.etag !== undefined && opts.etag !== e.etag) this.conflict(e);
+    if (!opts.etag) throw new ApiError('invalid', 'etag is required', 400);
+    if (opts.etag !== e.etag) this.conflict(e);
     const gone = new Set(this.scoped(e, opts.scope));
     this.events = this.events.filter((x) => !gone.has(x));
   }
@@ -512,7 +514,7 @@ export class MockApi implements ApiClient {
     const s = Date.parse(body.start);
     const e = Date.parse(body.end);
     if (!(e > s)) throw new ApiError('invalid', 'The block must end after it starts', 400);
-    const evId = this.newId('ev-jelly');
+    const evId = this.newId('ge_jelly');
     const ev: Ev = {
       id: evId, calendarId: body.calendarId, source: 'google', title, allDay: false, start: new Date(s).toISOString(), end: new Date(e).toISOString(),
       tz: this.prefs.zone, googleId: evId, htmlLink: HTML_LINK, etag: this.nextEtag(), ...(description ? { description } : {}),

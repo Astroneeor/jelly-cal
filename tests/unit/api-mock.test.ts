@@ -30,7 +30,7 @@ describe('MockApi demo data', () => {
     const standups = evs.filter((e) => e.title === 'Stand-up');
     expect(standups).toHaveLength(5);
     expect(new Set(standups.map((e) => e.recurringEventId))).toEqual(new Set(['standup']));
-    expect(standups[0]!.id).toBe('standup_20261130');
+    expect(standups[0]!.id).toBe('ge_standup_20261130');
     expect(evs.some((e) => e.allDay && e.title === "Mum's birthday")).toBe(true);
     const dr = evs.find((e) => e.title === 'Design review')!;
     const pr = evs.find((e) => e.title === '1:1 with Priya')!;
@@ -41,9 +41,9 @@ describe('MockApi demo data', () => {
 
   it('hides unselected calendars until picked', async () => {
     const m = make();
-    expect((await m.listEvents(FROM, TO)).some((e) => e.calendarId === 'cal-gym')).toBe(false);
-    await m.patchCalendar('cal-gym', { selected: true });
-    expect((await m.listEvents(FROM, TO)).some((e) => e.calendarId === 'cal-gym')).toBe(true);
+    expect((await m.listEvents(FROM, TO)).some((e) => e.calendarId === 'gc_gym')).toBe(false);
+    await m.patchCalendar('gc_gym', { selected: true });
+    expect((await m.listEvents(FROM, TO)).some((e) => e.calendarId === 'gc_gym')).toBe(true);
   });
 
   it('serves tasks of selected lists only, dated and undated', async () => {
@@ -70,7 +70,7 @@ describe('MockApi demo data', () => {
 describe('MockApi writes', () => {
   it('creates, patches with etags and rejects stale etags with the current copy', async () => {
     const m = make();
-    const ev = await m.createEvent({ calendarId: 'cal-personal', title: 'Tea', allDay: false, start: '2026-12-02T20:00:00.000Z', end: '2026-12-02T21:00:00.000Z', tz: ZONE });
+    const ev = await m.createEvent({ calendarId: 'gc_personal', title: 'Tea', allDay: false, start: '2026-12-02T20:00:00.000Z', end: '2026-12-02T21:00:00.000Z', tz: ZONE });
     const moved = await m.patchEvent(ev.id, { patch: { start: '2026-12-02T21:00:00.000Z', end: '2026-12-02T22:00:00.000Z' }, etag: ev.etag });
     expect(moved.etag).not.toBe(ev.etag);
     const e = await err(m.patchEvent(ev.id, { patch: { title: 'x' }, etag: ev.etag }));
@@ -83,7 +83,7 @@ describe('MockApi writes', () => {
 
   it('conflict scenario fails the next patch once, with the moved server copy', async () => {
     const m = make(['conflict']);
-    const ev = (await m.listEvents(FROM, TO)).find((x) => x.id === 'ev-dentist')!;
+    const ev = (await m.listEvents(FROM, TO)).find((x) => x.id === 'ge_dentist')!;
     const e = await err(m.patchEvent(ev.id, { patch: { title: 'Dentist!' }, etag: ev.etag }));
     const cur = e.current as typeof ev;
     expect(e.status).toBe(412);
@@ -97,25 +97,25 @@ describe('MockApi writes', () => {
     const m = make();
     const swims = async () => (await m.listEvents('2026-11-01T00:00:00Z', '2027-02-01T00:00:00Z')).filter((e) => e.title.startsWith('Morning swim') || e.title === 'Laps');
     const all0 = await swims();
-    const wed = all0.find((e) => e.id === 'swim_20261202')!;
+    const wed = all0.find((e) => e.id === 'ge_swim_20261202')!;
     await m.patchEvent(wed.id, { patch: { title: 'Laps' }, etag: wed.etag, scope: 'this' });
     let all = await swims();
-    expect(all.filter((e) => e.title === 'Laps').map((e) => e.id)).toEqual(['swim_20261202']);
+    expect(all.filter((e) => e.title === 'Laps').map((e) => e.id)).toEqual(['ge_swim_20261202']);
 
     // following: move an hour later from Friday on, earlier ones untouched
-    const fri = all.find((e) => e.id === 'swim_20261204')!;
+    const fri = all.find((e) => e.id === 'ge_swim_20261204')!;
     const hour = 3_600_000;
     await m.patchEvent(fri.id, { patch: { start: new Date(Date.parse(fri.start) + hour).toISOString(), end: new Date(Date.parse(fri.end) + hour).toISOString() }, etag: fri.etag, scope: 'following' });
     all = await swims();
     const byId = new Map(all.map((e) => [e.id, e]));
     const orig = new Map(all0.map((e) => [e.id, e]));
-    expect(Date.parse(byId.get('swim_20261130')!.start)).toBe(Date.parse(orig.get('swim_20261130')!.start));
-    expect(Date.parse(byId.get('swim_20261207')!.start) - Date.parse(orig.get('swim_20261207')!.start)).toBe(hour);
-    expect(byId.get('swim_20261207')!.recurringEventId).not.toBe('swim');
-    expect(byId.get('swim_20261130')!.recurringEventId).toBe('swim');
+    expect(Date.parse(byId.get('ge_swim_20261130')!.start)).toBe(Date.parse(orig.get('ge_swim_20261130')!.start));
+    expect(Date.parse(byId.get('ge_swim_20261207')!.start) - Date.parse(orig.get('ge_swim_20261207')!.start)).toBe(hour);
+    expect(byId.get('ge_swim_20261207')!.recurringEventId).not.toBe('swim');
+    expect(byId.get('ge_swim_20261130')!.recurringEventId).toBe('swim');
 
     // all: rename the original series
-    const mon = byId.get('swim_20261130')!;
+    const mon = byId.get('ge_swim_20261130')!;
     await m.patchEvent(mon.id, { patch: { title: 'Morning swim 🏊' }, etag: mon.etag, scope: 'all' });
     all = await swims();
     expect(all.filter((e) => e.recurringEventId === 'swim').every((e) => e.title === 'Morning swim 🏊')).toBe(true);
@@ -136,29 +136,30 @@ describe('MockApi writes', () => {
     const range = ['2026-11-01T00:00:00Z', '2027-02-01T00:00:00Z'] as const;
     const ups = (await m.listEvents(...range)).filter((e) => e.recurringEventId === 'deepwork');
     const third = ups[3]!;
-    await m.deleteEvent(third.id, { scope: 'this' });
+    await expect(m.deleteEvent(third.id, { scope: 'this' } as never)).rejects.toMatchObject({ code: 'invalid', status: 400 });
+    await m.deleteEvent(third.id, { scope: 'this', etag: third.etag });
     expect((await m.listEvents(...range)).filter((e) => e.recurringEventId === 'deepwork')).toHaveLength(ups.length - 1);
     const fifth = ups[5]!;
-    await m.deleteEvent(fifth.id, { scope: 'following' });
+    await m.deleteEvent(fifth.id, { scope: 'following', etag: fifth.etag });
     expect((await m.listEvents(...range)).filter((e) => e.recurringEventId === 'deepwork')).toHaveLength(4);
-    await m.deleteEvent(ups[0]!.id, { scope: 'all' });
+    await m.deleteEvent(ups[0]!.id, { scope: 'all', etag: ups[0]!.etag });
     expect((await m.listEvents(...range)).filter((e) => e.recurringEventId === 'deepwork')).toHaveLength(0);
   });
 
   it('refuses writes to read-only calendars', async () => {
     const m = make();
-    const bday = (await m.listEvents(FROM, TO)).find((e) => e.calendarId === 'cal-birthdays')!;
+    const bday = (await m.listEvents(FROM, TO)).find((e) => e.calendarId === 'gc_birthdays')!;
     expect((await err(m.patchEvent(bday.id, { patch: { title: 'x' }, etag: bday.etag }))).code).toBe('forbidden');
-    expect((await err(m.createEvent({ calendarId: 'cal-holidays', title: 'x', allDay: true, start: '2026-12-02', end: '2026-12-03', tz: ZONE }))).code).toBe('forbidden');
+    expect((await err(m.createEvent({ calendarId: 'gc_holidays', title: 'x', allDay: true, start: '2026-12-02', end: '2026-12-03', tz: ZONE }))).code).toBe('forbidden');
   });
 
   it('commits jelly into a real event and marks it done', async () => {
     const m = make();
-    const ev = await m.commitJelly('task', 'task-roadmap', { calendarId: 'cal-work', start: '2026-12-01T19:00:00.000Z', end: '2026-12-01T21:00:00.000Z' });
+    const ev = await m.commitJelly('task', 'task-roadmap', { calendarId: 'gc_work', start: '2026-12-01T19:00:00.000Z', end: '2026-12-01T21:00:00.000Z' });
     expect(ev.title).toBe('Draft Q1 roadmap');
     expect((await m.listEvents(FROM, TO)).some((e) => e.id === ev.id)).toBe(true);
     expect((await m.getTasks()).tasks.find((t) => t.id === 'task-roadmap')!.jelly.done).toBe(true);
-    await m.commitJelly('own', 'jelly-report', { calendarId: 'cal-personal', start: '2026-12-01T16:00:00.000Z', end: '2026-12-01T17:30:00.000Z' });
+    await m.commitJelly('own', 'jelly-report', { calendarId: 'gc_personal', start: '2026-12-01T16:00:00.000Z', end: '2026-12-01T17:30:00.000Z' });
     expect((await m.listJelly()).find((j) => j.id === 'jelly-report')!.done).toBe(true);
   });
 

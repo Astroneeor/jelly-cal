@@ -199,7 +199,10 @@ test.describe('calendar', () => {
     await expect(item).toBeVisible();
     await scrollGridTo(page, 8);
     const col = (await page.locator('.tg-col').first().boundingBox())!;
-    const ib = (await item.boundingBox())!;
+    await page.waitForLoadState('networkidle');
+    let ib = await item.boundingBox();
+    await expect.poll(async () => (ib = await item.boundingBox()) !== null).toBe(true);
+    ib = ib!;
     const target = { x: col.x + col.width / 2, y: (await page.locator('.tg-scroll').boundingBox())!.y + 30 };
     await drag(page, { x: ib.x + 40, y: ib.y + ib.height / 2 }, target);
     await expect(page.locator('.jb.in-grid', { hasText: 'Water the plants' })).toBeVisible();
