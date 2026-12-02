@@ -40,6 +40,75 @@ export function layoutColumns(items: readonly Span[]): Placed[] {
   return out;
 }
 
+/** Where an event sits in its day column: `col`/`cols`/`span` split the width, `indent` offsets it to the right (it starts
+ * well after an event it overlaps, or the column is too narrow to split), `depth` is the deepest indent in its cluster. */
+export interface Cascaded extends Placed { readonly indent: number; readonly depth: number }
+
+export interface CascadeOptions {
+  /** Width of the day column in px. */
+  readonly colPx: number;
+  /** Below this width per side-by-side column, the cluster is stacked with offsets instead (titles stay readable). */
+  readonly minPx?: number;
+  /** Events whose starts are this many minutes apart or more cascade (the later one on top, indented) instead of splitting the width. */
+  readonly cascadeMin?: number;
+}
+
+/**
+ * Notion/Google-style overlap layout. Events that start at about the same time share the width side by side; an event
+ * that starts well after one it overlaps is drawn on top of it, indented, so both titles stay visible. When the column
+ * is too narrow to split readably, every overlap cascades instead of squeezing titles down to "1:…".
+ */
+export function layoutCascade(items: readonly Span[], opts: CascadeOptions): Cascaded[] {
+  const minPx = opts.minPx ?? 72;
+  const cascadeMin = opts.cascadeMin ?? 30;
+  const eff = items
+    .map((i) => ({ id: i.id, start: i.start, end: Math.max(i.end, i.start + MIN_LAYOUT_MIN) }))
+    .sort((a, b) => a.start - b.start || b.end - a.end || (a.id < b.id ? -1 : 1));
+  const out: Cascaded[] = [];
+  const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
+
+  // clusters of transitively overlapping events
+  const clusters: (typeof eff)[] = [];
+  let end = -Infinity;
+  for (const it of eff) {
+    if (it.start >= end || !clusters.length) { clusters.push([it]); end = it.end; } else { clusters[clusters.length - 1]!.push(it); end = Math.max(end, it.end); }
+  }
+
+  for (const cl of clusters) {
+    type P = { id: string; start: number; end: number; col: number; indent: number };
+    const placed: P[] = [];
+    for (const it of cl) {
+      let col = 0;
+      for (;;) {
+        const clash = placed.some((p) => p.col === col && overlaps(p, it) && it.start - p.start < cascadeMin);
+        if (!clash) break;
+        col += 1;
+      }
+      const under = placed.filter((p) => p.col === col && overlaps(p, it));
+      placed.push({ ...it, col, indent: under.length ? Math.max(...under.map((p) => p.indent)) + 1 : 0 });
+    }
+    const cols = Math.max(...placed.map((p) => p.col)) + 1;
+    if (cols > 1 && opts.colPx / cols < minPx) {
+      // too narrow to split: stack every overlap with an offset, later starts on top
+      const stacked: P[] = [];
+      for (const it of cl) {
+        const under = stacked.filter((p) => overlaps(p, it));
+        stacked.push({ ...it, col: 0, indent: under.length ? Math.max(...under.map((p) => p.indent)) + 1 : 0 });
+      }
+      const depth = Math.max(...stacked.map((p) => p.indent));
+      for (const p of stacked) out.push({ id: p.id, col: 0, cols: 1, span: 1, indent: p.indent, depth });
+      continue;
+    }
+    const depth = Math.max(...placed.map((p) => p.indent));
+    for (const p of placed) {
+      let span = 1;
+      while (p.col + span < cols && !placed.some((o) => o.col === p.col + span && overlaps(o, p))) span += 1;
+      out.push({ id: p.id, col: p.col, cols, span, indent: p.indent, depth });
+    }
+  }
+  return out;
+}
+
 /** The part of [startMs, endMs) that falls on a local date, in minutes from that day's midnight, and whether it holds the true start / end. */
 export function clip(startMs: number, endMs: number, date: string, zone: string): { startMin: number; endMin: number; first: boolean; last: boolean } | null {
   const ds = dayStartMs(date, zone);

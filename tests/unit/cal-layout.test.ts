@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { layoutColumns } from '../../src/cal/layout';
+import fc from 'fast-check';
+import { layoutCascade, layoutColumns } from '../../src/cal/layout';
 
 const by = (ps: ReturnType<typeof layoutColumns>) => Object.fromEntries(ps.map((p) => [p.id, p]));
 
@@ -43,5 +44,49 @@ describe('overlap layout', () => {
       const overlap = x.start < Math.max(y.end, y.start + 20) && y.start < Math.max(x.end, x.start + 20);
       if (overlap) expect(a.col).not.toBe(b.col);
     }
+  });
+});
+
+describe('cascading overlap layout', () => {
+  const wide = { colPx: 400 };
+  const byC = (ps: ReturnType<typeof layoutCascade>) => Object.fromEntries(ps.map((p) => [p.id, p]));
+  it('gives a lone event the full width and no indent', () => {
+    expect(byC(layoutCascade([{ id: 'a', start: 60, end: 120 }], wide))['a']).toMatchObject({ col: 0, cols: 1, span: 1, indent: 0 });
+  });
+  it('puts events starting together side by side', () => {
+    const p = byC(layoutCascade([{ id: 'a', start: 840, end: 900 }, { id: 'b', start: 840, end: 870 }], wide));
+    expect(p['a']).toMatchObject({ cols: 2, indent: 0 });
+    expect(p['b']).toMatchObject({ cols: 2, indent: 0 });
+    expect(p['a']!.col).not.toBe(p['b']!.col);
+  });
+  it('cascades an event that starts well after the one it overlaps', () => {
+    const p = byC(layoutCascade([{ id: 'deep', start: 600, end: 720 }, { id: 'call', start: 630, end: 660 }], wide));
+    expect(p['deep']).toMatchObject({ col: 0, cols: 1, indent: 0 });
+    expect(p['call']).toMatchObject({ col: 0, cols: 1, indent: 1 });
+  });
+  it('stacks with offsets instead of squeezing when the column is too narrow', () => {
+    const items = [{ id: 'a', start: 840, end: 900 }, { id: 'b', start: 840, end: 870 }, { id: 'c', start: 870, end: 930 }];
+    const p = byC(layoutCascade(items, { colPx: 110, minPx: 72 }));
+    for (const id of ['a', 'b', 'c']) expect(p[id]).toMatchObject({ col: 0, cols: 1, span: 1 });
+    expect(new Set(Object.values(p).map((x) => x.indent)).size).toBeGreaterThan(1);
+    expect(p['c']!.depth).toBe(Math.max(...Object.values(p).map((x) => x.indent)));
+  });
+  it('keeps side by side in a wide column with the same events', () => {
+    const items = [{ id: 'a', start: 840, end: 900 }, { id: 'b', start: 840, end: 870 }];
+    expect(byC(layoutCascade(items, { colPx: 200, minPx: 72 }))['a']!.cols).toBe(2);
+    expect(byC(layoutCascade(items, { colPx: 120, minPx: 72 }))['a']!.cols).toBe(1);
+  });
+  it('never lets two side-by-side events with close starts share a column and indent', () => {
+    fc.assert(fc.property(fc.array(fc.tuple(fc.integer({ min: 0, max: 1400 }), fc.integer({ min: 5, max: 180 })), { maxLength: 12 }), (raw) => {
+      const items = raw.map(([s, d], i) => ({ id: `e${i}`, start: s, end: Math.min(1440, s + d) }));
+      const ps = layoutCascade(items, wide);
+      expect(ps).toHaveLength(items.length);
+      const eff = new Map(items.map((i) => [i.id, { start: i.start, end: Math.max(i.end, i.start + 20) }]));
+      for (const a of ps) for (const b of ps) {
+        if (a.id >= b.id) continue;
+        const x = eff.get(a.id)!; const y = eff.get(b.id)!;
+        if (x.start < y.end && y.start < x.end) expect(a.col === b.col && a.indent === b.indent).toBe(false);
+      }
+    }));
   });
 });
