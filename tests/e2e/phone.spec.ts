@@ -41,6 +41,7 @@ test('phone: swipe changes days', async ({ page }) => {
 
 test('phone: tapping an event opens the editor as a sheet', async ({ page }) => {
   await page.goto('/app');
+  await expect(page.locator('.ev').first()).toBeVisible();
   await page.locator('.tab-new').click();
   const editor = page.getByTestId('event-editor');
   await expect(editor).toBeVisible();

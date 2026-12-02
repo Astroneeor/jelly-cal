@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ThemePref } from '../api/types';
 import { IAuto, IMoon, ISun } from '../design/icons';
-import { applyTheme, storedTheme } from '../design/theme';
+import { applyTheme, resolveTheme, storedTheme } from '../design/theme';
 import { linkProps } from '../app/router';
 
 export function Logo({ small = false }: { small?: boolean }) {
@@ -25,8 +25,8 @@ export function Logo({ small = false }: { small?: boolean }) {
 export function ThemeToggle({ value, onChange }: { value?: ThemePref; onChange?: (t: ThemePref) => void }) {
   const [local, setLocal] = useState<ThemePref>(() => value ?? storedTheme());
   useEffect(() => { if (value) setLocal(value); }, [value]);
-  const order: ThemePref[] = ['system', 'light', 'dark'];
-  const next = order[(order.indexOf(local) + 1) % 3]!;
+  // One click always flips what you see; "system" stays available in Settings.
+  const next: ThemePref = resolveTheme(local) === 'dark' ? 'light' : 'dark';
   const label = { system: 'Theme: follows your system', light: 'Theme: light', dark: 'Theme: dark' }[local];
   return (
     <button

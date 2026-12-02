@@ -15,6 +15,11 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 
 const hourH = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour-h')) || 56);
 
+/** Waits until the demo data has loaded (keys pressed earlier would be overwritten by the server's prefs). */
+async function ready(page: Page) {
+  await expect(page.locator('.ev, .chip-ev, .ag-item').first()).toBeVisible();
+}
+
 async function scrollGridTo(page: Page, hour: number) {
   await page.evaluate((h) => { const el = document.querySelector('.tg-scroll')!; el.scrollTop = h * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour-h')) || 56); }, hour);
 }
@@ -64,6 +69,7 @@ test.describe('calendar', () => {
 
   test('create an event by dragging on the grid', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('d');
     await expect(page.locator('.tgrid.n1')).toBeVisible();
     await scrollGridTo(page, 5);
@@ -83,6 +89,7 @@ test.describe('calendar', () => {
 
   test('move an event by dragging it down an hour, then undo', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('d');
     // a one-off event: create it first so the test does not depend on the weekday
     await page.keyboard.press('c');
@@ -105,6 +112,7 @@ test.describe('calendar', () => {
 
   test('resize an event from its bottom edge', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('d');
     await page.keyboard.press('c');
     const editor = page.getByTestId('event-editor');
@@ -124,6 +132,7 @@ test.describe('calendar', () => {
 
   test('a stale edit shows the conflict dialog with the version in Google', async ({ page }) => {
     await page.goto('/app?mock=conflict');
+    await ready(page);
     await page.keyboard.press('d');
     // conflict applies to the next PATCH; create an event, then move it
     await page.keyboard.press('c');
@@ -148,6 +157,7 @@ test.describe('calendar', () => {
 
   test('moving a repeating event asks which events to change', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('a'); // agenda lists stand-ups without scrolling the grid
     await page.locator('.ag-item', { hasText: 'Stand-up' }).first().click();
     const editor = page.getByTestId('event-editor');
@@ -163,6 +173,7 @@ test.describe('calendar', () => {
 
   test('quick capture adds a jelly block and pinning it creates a calendar event', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('d');
     const tray = page.getByTestId('tray');
     await tray.getByPlaceholder('Write report 90m').fill('Sketch mascot 45m');
@@ -181,6 +192,7 @@ test.describe('calendar', () => {
 
   test('drag a waiting Google task from the tray onto the grid', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('d');
     const tray = page.getByTestId('tray');
     const item = tray.locator('.tray-item', { hasText: 'Water the plants' });
@@ -196,6 +208,7 @@ test.describe('calendar', () => {
 
   test('calendar picker: selecting a hidden calendar shows its events', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('a');
     await expect(page.locator('.ag-item', { hasText: 'Climbing with the crew' })).toHaveCount(0);
     const gym = page.locator('.pick', { hasText: 'Gym crew' });
@@ -208,6 +221,7 @@ test.describe('calendar', () => {
 
   test('theme toggle switches light, dark and system and is saved', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'light');
     await page.getByTestId('theme-toggle').click(); // light -> dark
@@ -220,6 +234,7 @@ test.describe('calendar', () => {
 
   test('view shortcuts and navigation', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await page.keyboard.press('m');
     await expect(page.locator('.month')).toBeVisible();
     await page.keyboard.press('a');
@@ -241,6 +256,7 @@ test.describe('calendar', () => {
 
   test('offline: shows the cached copy read-only with a banner', async ({ page }) => {
     await page.goto('/app');
+    await ready(page);
     await expect(page.locator('.ev').first()).toBeVisible();
     await page.waitForTimeout(1500); // the snapshot is written shortly after data arrives
     await page.goto('/app?mock=offline');
@@ -251,6 +267,7 @@ test.describe('calendar', () => {
 
   test('needs-reconnect shows the reconnect banner and blocks writes with a message', async ({ page }) => {
     await page.goto('/app?mock=reconnect');
+    await ready(page);
     await expect(page.getByTestId('reconnect-banner')).toBeVisible();
     await page.getByTestId('tray').getByPlaceholder('Write report 90m').fill('Nap 20m');
     await page.getByTestId('tray').getByRole('button', { name: 'Add jelly block' }).click();
@@ -276,6 +293,7 @@ test.describe('calendar', () => {
   test('reduced motion: no wobble, drift or breathing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/app');
+    await ready(page);
     await expect(page.locator('.jb.in-grid').first()).toBeVisible();
     const anim = await page.evaluate(() => ({
       blob: getComputedStyle(document.querySelector('.blob')!).animationName,

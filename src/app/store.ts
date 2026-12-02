@@ -259,7 +259,8 @@ export function useStore(services: Services, session: Session, width: number) {
   const setPrefs = useCallback((patch: Partial<PrefsDto>) => {
     setPrefsState((p) => ({ ...p, ...patch }));
     if (offline) return;
-    void api.putPrefs(patch).then((p) => setPrefsState((cur) => ({ ...p, ...patch, ...(cur.view !== p.view && patch.view === undefined ? { view: cur.view } : {}) }))).catch((e) => report(e, 'Saving settings'));
+    // Local values win over a late reply, so quick successive changes never snap back.
+    void api.putPrefs(patch).then((p) => setPrefsState((cur) => ({ ...p, ...cur }))).catch((e) => report(e, 'Saving settings'));
   }, [api, offline, report]);
   const setView = useCallback((v: PrefsDto['view']) => { setNavDir(0); setPrefs({ view: v }); }, [setPrefs]);
   const go = useCallback((dir: 1 | -1) => { setNavDir(dir); setDate((d) => step(view, d, dir)); }, [view]);
