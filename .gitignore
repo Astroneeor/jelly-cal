@@ -14,3 +14,6 @@ dist-mock/
 
 # Third-party visual references: kept locally, not published
 docs/references/
+
+# Screenshots are generated locally (npm run capture), not kept in git
+docs/**/*.png
