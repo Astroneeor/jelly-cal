@@ -301,13 +301,51 @@ test.describe('calendar', () => {
     await page.goto('/app');
     await ready(page);
     await expect(page.locator('.jb.in-grid').first()).toBeVisible();
+    // nothing drifts behind the calendar at all any more
+    await expect(page.locator('.backdrop, .blob')).toHaveCount(0);
     const anim = await page.evaluate(() => ({
-      blob: getComputedStyle(document.querySelector('.blob')!).animationName,
       jelly: getComputedStyle(document.querySelector('.jb.in-grid')!).animationName,
       view: getComputedStyle(document.querySelector('.view-wrap')!).animationName,
     }));
-    expect(anim.blob).toBe('none');
     expect(anim.jelly).toBe('none');
     expect(anim.view).toBe('fade-in');
+    // the faint blobs on the homepage hold still too
+    await page.goto('/?home');
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.blob')!).animationName)).toBe('none');
+  });
+
+  test('events never drop below 11 px text and a hover shows the full title', async ({ page }) => {
+    await page.goto('/app');
+    await ready(page);
+    const smallest = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.ev *, .jb *, .chip-ev *, .tg-gutter .hr')].filter((el) => el.textContent?.trim()).map((el) => parseFloat(getComputedStyle(el).fontSize))));
+    expect(smallest).toBeGreaterThanOrEqual(11);
+    const ev = page.locator('.ev').first();
+    await ev.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await ev.hover();
+    const tip = page.getByTestId('event-tip');
+    await expect(tip).toBeVisible();
+    const title = (await ev.getAttribute('aria-label'))!.split(',')[0]!;
+    await expect(tip).toContainText(title);
+  });
+
+  test('sync error: Google refused the calendars, a banner explains it and Retry asks again', async ({ page }) => {
+    await page.goto('/app?mock=syncerror');
+    await ready(page);
+    const banner = page.getByTestId('sync-error-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Google refused access to your calendars.');
+    await expect(banner).toContainText('Google Calendar API is enabled');
+    await expect(page.locator('.pick', { hasText: 'Work' }).getByTestId('cal-sync-warning')).toBeVisible();
+    const before = await page.evaluate(() => window.__jellyMock!.calls.filter((c) => c.method === 'listCalendars').length);
+    await banner.getByTestId('sync-retry').click();
+    await expect.poll(() => page.evaluate(() => window.__jellyMock!.calls.filter((c) => c.method === 'listCalendars').length)).toBeGreaterThan(before);
+    await expect(banner).toBeVisible(); // still refused in this scenario
+  });
+
+  test('sync error on some calendars names them', async ({ page }) => {
+    await page.goto('/app?mock=syncpartial');
+    await ready(page);
+    await expect(page.getByTestId('sync-error-banner')).toContainText("Couldn't sync Hiring and Finance.");
+    await expect(page.getByTestId('cal-sync-warning')).toHaveCount(2);
   });
 });

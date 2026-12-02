@@ -63,7 +63,7 @@
   .ev.m-row .ev-tm { display: none; }
 }
 .ev.narrow { padding-left: 7px; padding-right: 3px; }
-.ev.narrow .ev-title { font-size: var(--fs-xs); letter-spacing: -0.01em; hyphens: auto; }
+.ev.narrow .ev-title { font-size: var(--fs-xs); letter-spacing: -0.01em; }
 .ev.narrow.m-flow .ev-tm { display: none; }
 
 /* the hover / focus card with the full title */

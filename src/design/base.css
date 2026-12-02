@@ -183,7 +183,7 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-2xs); min-width: 22px; 
 .banner .grow small { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); margin-top: 1px; }
 .banner .banner-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
 .banner svg { width: 18px; height: 18px; flex: none; }
-@media (max-width: 640px) { .banner { flex-wrap: wrap; } .banner .banner-actions { margin-left: 30px; } }
+@media (max-width: 640px) { .banner { flex-wrap: wrap; align-items: flex-start; } .banner .grow { flex: 1 1 calc(100% - 40px); } .banner .banner-actions { margin-left: 30px; } }
 
 /* ------------------------------------------------------------------ skeleton */
 .skel { position: relative; overflow: hidden; background: var(--line-2); border-radius: var(--r-md); }
