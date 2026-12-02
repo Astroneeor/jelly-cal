@@ -8,7 +8,7 @@ import { MemStore } from '../src/db/mem';
 import type { Store } from '../src/db/types';
 import { GoogleConnections } from '../src/google/connection';
 import { Hub, type LiveMessage } from '../src/http/hub';
-import { silentLogger } from '../src/log';
+import { silentLogger, type Logger } from '../src/log';
 import { CalendarSync } from '../src/sync/calendar';
 import { TaskSync } from '../src/sync/tasks';
 import { WatchManager } from '../src/sync/watch';
@@ -69,6 +69,9 @@ export class FakeGotrue {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type JRes = Omit<Response, 'json'> & { json(): Promise<any> };
+
 export interface Harness {
   store: Store;
   mem: MemStore | null;
@@ -87,12 +90,13 @@ export interface Harness {
   turnstileOk: { value: boolean };
   /** Messages published to each user. */
   published: Map<string, LiveMessage[]>;
-  req(method: string, path: string, opts?: { user?: string; token?: string; body?: unknown; headers?: Record<string, string> }): Promise<Response>;
+  req(method: string, path: string, opts?: { user?: string; token?: string; body?: unknown; headers?: Record<string, string> }): Promise<JRes>;
   /** Stores a working Google connection for a user, as if they had consented. */
   connect(user: string, scopes?: string[]): Promise<void>;
 }
 
-export function harness(opts: { store?: Store; turnstileDisabled?: boolean; staticDir?: string } = {}): Harness {
+export function harness(opts: { store?: Store; turnstileDisabled?: boolean; staticDir?: string; log?: Logger; limits?: { userPerMin?: number; ipPerMin?: number; authPerMin?: number } } = {}): Harness {
+  const log = opts.log ?? silentLogger;
   const mem = opts.store ? null : new MemStore();
   const store = opts.store ?? mem!;
   const google = new FakeGoogle();
@@ -106,26 +110,26 @@ export function harness(opts: { store?: Store; turnstileDisabled?: boolean; stat
   hub.publish = (u, m) => { published.set(u, [...(published.get(u) ?? []), m]); origPublish(u, m); };
   const tokenKey = randomBytes(32);
   const conns = new GoogleConnections({
-    store, hub, log: silentLogger, fetch: google.fetch, clientId: 'test-client-id', clientSecret: 'test-client-secret', publicOrigin: ORIGIN, tokenKey, now, sleep: async () => {},
+    store, hub, log: log, fetch: google.fetch, clientId: 'test-client-id', clientSecret: 'test-client-secret', publicOrigin: ORIGIN, tokenKey, now, sleep: async () => {},
   });
   const api = (o: string) => conns.api(o);
-  const calendars = new CalendarSync({ store, hub, log: silentLogger, api, now });
+  const calendars = new CalendarSync({ store, hub, log, api, now });
   const tasks = new TaskSync({ store, hub, api, now });
-  const watch = new WatchManager({ store, log: silentLogger, api, publicOrigin: ORIGIN, now });
-  const worker = new SyncWorker({ store, log: silentLogger, conns, calendars, tasks, watch, debounceMs: 1 });
+  const watch = new WatchManager({ store, log, api, publicOrigin: ORIGIN, now });
+  const worker = new SyncWorker({ store, log, conns, calendars, tasks, watch, debounceMs: 1 });
   const turnstileCalls: string[] = [];
   const turnstileOk = { value: true };
   const turnstileFetch = async (_u: string | URL | Request, init: RequestInit = {}) => {
     turnstileCalls.push(String(init.body));
     return Response.json({ success: turnstileOk.value, hostname: 'jelly.test' });
   };
-  const turnstile = new TurnstileGate({ store, log: silentLogger, fetch: turnstileFetch as typeof fetch, secret: 'ts-secret', disabled: !!opts.turnstileDisabled, cookieKey: randomBytes(32), hostname: 'jelly.test', now });
+  const turnstile = new TurnstileGate({ store, log, fetch: turnstileFetch as typeof fetch, secret: 'ts-secret', disabled: !!opts.turnstileDisabled, cookieKey: randomBytes(32), hostname: 'jelly.test', now });
   const appFetch = (async (input: string | URL | Request, init?: RequestInit) => gotrue.fetch(input, init)) as typeof fetch;
   const app = createApp({
-    store, hub, log: silentLogger, conns, calendars, watch, worker, turnstile, fetch: appFetch,
+    store, hub, log, conns, calendars, watch, worker, turnstile, fetch: appFetch,
     jwtKeys: new JwksCache(`${GOTRUE}/.well-known/jwks.json`, gotrue.fetch as typeof fetch, now), jwtIssuer: ISSUER,
     gotrueUrl: GOTRUE, serviceRoleKey: 'service-role-test', publicOrigin: ORIGIN, staticDir: opts.staticDir ?? '/nonexistent', clientIpHeader: 'cf-connecting-ip',
-    heartbeatMs: 50, now,
+    heartbeatMs: 50, now, ...(opts.limits ? { limits: opts.limits } : {}),
   });
   const h: Harness = {
     store, mem, google, gotrue, hub, conns, calendars, tasks, watch, worker, app, clock, tokenKey, turnstileCalls, turnstileOk, published,
