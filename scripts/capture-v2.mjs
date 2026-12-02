@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5292';
 const FILTER = process.argv[3] ?? '';
-const OUT = 'docs/v2/screens';
+const OUT = process.env.CAPTURE_OUT ?? 'docs/v2/screens';
 mkdirSync(OUT, { recursive: true });
 
 const WIDTHS = [
@@ -16,7 +16,7 @@ const WIDTHS = [
 const NOW = Date.parse('2026-12-01T16:20:00Z');
 
 async function shot(browser, { name, path, w, h, phone, theme, prep, signedIn = true }) {
-  if (FILTER && !name.includes(FILTER)) return;
+  if (FILTER && !`${name}-${w}-${theme}`.includes(FILTER)) return;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme, timezoneId: 'America/Toronto', locale: 'en-CA', hasTouch: !!phone, isMobile: !!phone });
   await ctx.addInitScript(([now, theme, signedIn]) => {
     const O = Date;
@@ -51,7 +51,14 @@ try {
       await shot(browser, { name: 'editor', path: '/app', ...v, theme, prep: async (p) => { const ev = p.locator('.ev').filter({ hasText: 'Design review' }).first(); await ev.evaluate((el) => el.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); const b = await ev.boundingBox(); await p.mouse.click(b.x + 12, b.y + 10); } });
       await shot(browser, { name: 'offline', path: '/app?mock=offline', ...v, theme });
       await shot(browser, { name: 'reconnect', path: '/app?mock=reconnect', ...v, theme });
+      await shot(browser, { name: 'syncerror', path: '/app?mock=syncerror', ...v, theme });
+      await shot(browser, { name: 'syncpartial', path: '/app?mock=syncpartial', ...v, theme });
     }
+    // the dense day (today in the demo has 13 events, overlaps and 15-minute check-ins), and the full-title hover card
+    for (const v of [WIDTHS[4], WIDTHS[5]]) {
+      await shot(browser, { name: 'day', path: '/app', ...v, theme, prep: async (p) => { await p.keyboard.press('d'); } });
+    }
+    await shot(browser, { name: 'hover', path: '/app', ...WIDTHS[4], theme, prep: async (p) => { const ev = p.locator('.ev').filter({ hasText: 'Interview' }).first(); await ev.evaluate((el) => el.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await ev.hover(); await p.waitForTimeout(700); } });
     for (const v of [WIDTHS[1]]) {
       await shot(browser, { name: 'tray-sheet', path: '/app', ...v, theme, prep: async (p) => { await p.getByTestId('tab-jelly').click(); } });
       await shot(browser, { name: 'day', path: '/app', ...v, theme, prep: async (p) => { await p.keyboard.press('d'); } });
