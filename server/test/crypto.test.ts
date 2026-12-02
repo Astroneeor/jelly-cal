@@ -48,7 +48,7 @@ describe('PKCE', () => {
 
 describe('config', () => {
   const base = {
-    DATABASE_URL: 'postgres://x', GOTRUE_URL: 'http://auth:9999', PUBLIC_ORIGIN: 'https://jelly.test',
+    GOTRUE_URL: 'http://auth:9999', DATABASE_URL: 'postgres://x', PUBLIC_ORIGIN: 'https://jelly.test',
     GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', TOKEN_ENC_KEY: randomBytes(32).toString('base64'), COOKIE_SECRET: randomBytes(32).toString('base64'), TURNSTILE_SECRET: 't',
   };
   it('loads a complete environment', () => {

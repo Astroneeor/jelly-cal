@@ -233,3 +233,13 @@ describe('raw-path traversal against a real listening server', () => {
     expect(h.gotrue.forwarded).toHaveLength(0);
   });
 });
+
+describe('body limits', () => {
+  it('refuses oversized request bodies (400 invalid)', async () => {
+    const h = harness();
+    const big = 'x'.repeat(70 * 1024);
+    expect((await h.req('PUT', '/api/prefs', { user: USER_A, body: { note: big } })).status).toBe(400);
+    expect((await h.req('POST', '/auth/v1/token', { body: { x: big } })).status).toBe(400);
+    expect(h.gotrue.forwarded).toHaveLength(0);
+  });
+});

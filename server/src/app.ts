@@ -1,6 +1,7 @@
 /** The HTTP app: /healthz, /readyz, /auth/v1 proxy, /api (contract v1), static SPA. */
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -147,7 +148,7 @@ export function createApp(d: AppDeps) {
   const ipLimit = new RateLimiter(d.limits?.ipPerMin ?? 600, 60_000, now);
   const authLimit = new RateLimiter(d.limits?.authPerMin ?? 30, 60_000, now);
   const events = new EventsService({ store: d.store, conns: d.conns, calendars: d.calendars });
-  const secure = d.publicOrigin.startsWith('https://') || true; // __Host- cookies always need Secure (browsers accept it on localhost)
+  const secure = true; // __Host- cookies always need Secure (browsers accept it on http://localhost too)
 
   // CF-Connecting-IP (set by Cloudflare on every tunnelled request), else the socket address.
   const clientIp = (c: Context): string => {
@@ -204,6 +205,11 @@ export function createApp(d: AppDeps) {
     if (!isSafePath(raw)) return c.json({ error: { code: 'invalid', message: 'Bad request path.' } }, 400);
     await next();
   });
+
+  // Request bodies are small JSON everywhere; refuse big ones before reading them.
+  const limitBody = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: { code: 'invalid', message: 'Request body is too large.' } }, 400) });
+  app.use('/api/*', limitBody);
+  app.use('/auth/*', limitBody);
 
   app.get('/healthz', (c) => c.text('ok', 200, { 'Cache-Control': 'no-store' }));
   app.get('/readyz', async (c) => {
